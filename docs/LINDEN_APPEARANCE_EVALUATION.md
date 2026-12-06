@@ -212,3 +212,34 @@ Pinned Viewer source:
 
 - https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llappearance/llavatarjointmesh.cpp
 - https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/llviewerjointmesh.cpp
+
+
+## Native packed-weight palette execution
+
+The first Viewer palette implementation only described matrix entries and was
+not yet connected to native vertex deformation. That gap is now addressed by
+`deform_with_linden_packed_weights()` and
+`deform_linden_llm_mesh_appearance()`:
+
+- The native path builds the render palette in Viewer depth-first order,
+  including the inserted base-skeleton ancestor entries.
+- It reads the original per-vertex packed scalar directly from the LLM file.
+- The integer part is used as the zero-based matrix index, exactly as the
+  Viewer CPU path does with `floorf(weights[index])`.
+- The fractional part linearly interpolates that matrix with the next palette
+  matrix. A packed value of zero is a valid reference to palette slot zero,
+  not an unweighted vertex.
+- The native path no longer requires converting the packed scalar into
+  conventional named `SkinWeights` before deformation.
+
+The generic `LlmMesh.to_skin_weights()` API remains a convenience conversion
+for explicit caller-supplied named joint-pair tables. It is not used by the
+native Viewer-compatible deformation entry point.
+
+The official-head CI integration now constructs the actual Viewer palette
+from the pinned official skeleton and the official head LLM joint-name list,
+checks every packed weight index/interpolation neighbor against that palette,
+and deforms the complete official head vertex array. This verifies the
+palette bounds and execution path against the official head asset; it does
+not yet verify extended Bento branches with an official Bento-weighted mesh
+or compare pixel/vertex output against a running Viewer.
