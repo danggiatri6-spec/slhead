@@ -21,7 +21,13 @@ jobs:
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/RuthAndRoth/Ruth2/aab3faf9ddb2d5c69cd5746f4bc4233c9d990270/Mesh/Ruth2_v4/DAE/Ruth2v4Head.dae \
             --output /tmp/Ruth2v4Head.dae
-      - name: Run tests including real rigged head round-trip
+      - name: Download pinned official Second Life head mesh
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_head.llm \
+            --output /tmp/avatar_head.llm
+      - name: Run tests including real rigged head and official LLM
         env:
           SLHEAD_RUTH2_DAE: /tmp/Ruth2v4Head.dae
+          SLHEAD_OFFICIAL_HEAD_LLM: /tmp/avatar_head.llm
         run: python -m pytest
