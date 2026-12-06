@@ -56,6 +56,11 @@ def test_scene_appearance_deforms_multiple_meshes_with_mesh_specific_morphs():
           <param_morph/>
         </param>
       </mesh>
+      <mesh file_name="avatar_upper.llm">
+        <param id="12" name="Shoulder_Width" value_min="0" value_max="1" value_default="0">
+          <param_morph/>
+        </param>
+      </mesh>
     </linden_avatar>""")
 
     base = np.asarray([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
