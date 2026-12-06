@@ -1,4 +1,4 @@
-"""Integration coverage for Linden Lab's historical Bento Collada sample.
+"""Integration coverage for Linden Lab's Bento Angel Collada sample.
 
 The source is downloaded by CI from the Project Bento resources page; it is
 not redistributed in this repository.
