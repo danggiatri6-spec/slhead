@@ -56,6 +56,7 @@ def evaluate_linden_skeleton_parameters(
     values: Mapping[int | str, float],
     *,
     sex: str = "both",
+    mesh_file: str | None = None,
 ) -> LindenSkeletonEvaluation:
     """Evaluate direct skeleton and volume-morph contributions from base pose.
 
@@ -93,6 +94,8 @@ def evaluate_linden_skeleton_parameters(
                     for axis in range(3):
                         target_pos[axis] += delta.offset[axis] * weight
         elif parameter.kind == "morph":
+            if mesh_file is not None and parameter.mesh_file != mesh_file:
+                continue
             for volume_name, scale, position in parameter.volume_morphs:
                 if volume_name not in volumes:
                     continue
