@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from core.asset.model import MeshAsset, MorphTarget, SkinWeights
+from core.asset.model import MeshAsset, MorphTarget, SparseMorphTarget, SkinWeights
 
 
 def test_morph_changes_positions_only():
@@ -28,3 +28,35 @@ def test_skin_weights_validation():
     assert skin.validate(3) == []
     bad = SkinWeights(("HEAD",), [[(0, 0.2)]])
     assert any("expected 1" in e for e in bad.validate(1))
+
+
+
+def test_sparse_morph_changes_only_referenced_vertices():
+    positions = np.zeros((5, 3), dtype=float)
+    faces = np.array([[0, 1, 2]])
+    sparse = SparseMorphTarget(
+        "sparse_wide",
+        np.array([1, 4]),
+        np.array([[0.5, 0.0, 0.0], [0.0, 0.25, 0.0]]),
+    )
+    mesh = MeshAsset("sparse", positions, faces, morphs={"sparse_wide": sparse})
+    result = mesh.apply_morphs({"sparse_wide": 2.0})
+    np.testing.assert_allclose(result[1], [1.0, 0.0, 0.0])
+    np.testing.assert_allclose(result[4], [0.0, 0.5, 0.0])
+    np.testing.assert_allclose(result[[0, 2, 3]], 0.0)
+    np.testing.assert_allclose(mesh.positions, positions)
+
+
+def test_sparse_morph_rejects_invalid_indices_deltas_and_nonfinite_weights():
+    with pytest.raises(ValueError, match="unique non-negative"):
+        SparseMorphTarget("bad", np.array([1, 1]), np.zeros((2, 3)))
+    with pytest.raises(ValueError, match="finite"):
+        SparseMorphTarget("bad", np.array([0]), np.array([[np.nan, 0, 0]]))
+    mesh = MeshAsset(
+        "small", np.zeros((2, 3)), np.array([[0, 1, 1]]),
+        morphs={"outside": SparseMorphTarget("outside", np.array([2]), np.zeros((1, 3)))},
+    )
+    from core.asset.validation import validate_asset
+    assert any("outside the base mesh" in error for error in validate_asset(mesh).errors)
+    with pytest.raises(ValueError, match="finite"):
+        mesh.apply_morphs({"outside": float("nan")})
