@@ -6,6 +6,7 @@ import pytest
 from core.sl.avatar_lad_xml import parse_linden_avatar_lad
 from core.sl.llm import parse_llm
 from core.sl.skeleton_xml import parse_linden_skeleton
+from core.sl.skin_weights import build_linden_expanded_joint_pairs
 from core.sl.morph_binding import (\n    apply_linden_morph_parameters, resolve_linden_morph_bindings,\n)
 
 
@@ -46,7 +47,7 @@ def test_official_head_slider_value_deforms_real_head_vertices():
     if not skeleton_path:
         pytest.skip("Pinned official Viewer skeleton is not configured")
     skeleton = parse_linden_skeleton(skeleton_path)
-    asset = head.to_mesh_asset("official head", expanded_joint_pairs=(("mNeck", "mHead"), ("mHead", None)))
+    asset = head.to_mesh_asset("official head", expanded_joint_pairs=build_linden_expanded_joint_pairs(skeleton, head.skin_joints))
     bindings = resolution.by_mesh["avatar_head.llm"]
 
     neutral = apply_linden_morph_parameters(
