@@ -11,6 +11,11 @@ def test_import_minimal_rigged_dae():
     assert asset.uvs.shape == (3, 2)
     assert asset.face_uv_indices.tolist() == [[0, 1, 2]]
     assert asset.skeleton.joint_names == ("mRoot", "mHead")
+    assert asset.skeleton.joints[0].parent is None
+    assert asset.skeleton.joints[1].parent == "mRoot"
+    assert asset.skeleton.joints[0].inverse_bind_matrix == (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+    assert asset.skeleton.joints[1].inverse_bind_matrix == asset.skeleton.joints[0].inverse_bind_matrix
+    assert asset.bind_shape_matrix == asset.skeleton.joints[0].inverse_bind_matrix
     assert asset.skin is not None
     assert asset.skin.validate(3) == []
 
