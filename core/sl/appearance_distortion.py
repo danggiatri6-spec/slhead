@@ -200,8 +200,10 @@ def evaluate_linden_collision_volume_transforms(
             previous = skeletal_scale_deltas.get(bone.name, _ZERO)
             skeletal_scale_deltas[bone.name] = _add_scaled(previous, bone.scale, weight)
 
+    zero_vectors = {item.name: _ZERO for item in skeleton.collision_volumes}
     volume_morphs = evaluate_linden_volume_morphs(
         definition, values, mesh_file=mesh_file,
+        base_scales=zero_vectors, base_positions=zero_vectors,
     )
     result: dict[str, LindenCollisionVolumeTransform] = {}
     for volume in skeleton.collision_volumes:
