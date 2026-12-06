@@ -290,3 +290,44 @@ def deform_linden_llm_mesh_appearance(
         llm_mesh.packed_weights,
         [entry.matrix_column_major for entry in palette],
     )
+
+def deform_linden_scene_appearance(
+    definition: LindenAvatarDefinition,
+    llm_meshes: Mapping[str, LlmMesh],
+    scene,
+    values: Mapping[int | str, float],
+    joint_world_matrices: Mapping[str, tuple[float, ...] | np.ndarray],
+    *,
+    sex: str = "both",
+) -> dict[str, np.ndarray]:
+    """Evaluate one appearance state across every rigged mesh in a MeshScene.
+
+    Each mesh receives only the visual parameters bound to its own avatar_lad
+    file. All meshes use the same evaluated joint-world matrix palette, while
+    their own inverse-bind and bind-shape matrices remain authoritative.
+    Source positions and scene topology are never mutated.
+    """
+    from core.asset.scene import MeshScene
+    from core.skin.skinning import deform_skinned_positions
+
+    if not isinstance(scene, MeshScene):
+        raise TypeError("scene must be a MeshScene")
+
+    # Resolve all direct vertex Morphs once. Meshes without visual-parameter
+    # bindings retain their undeformed base positions but are still skinned.
+    morphed_by_file = apply_linden_appearance_morphs(
+        definition, llm_meshes, scene.meshes, values, sex=sex,
+    )
+    results: dict[str, np.ndarray] = {}
+    for geometry_id, asset in scene.meshes.items():
+        mesh_file = str(asset.metadata.get("mesh_file", asset.name))
+        positions = morphed_by_file.get(mesh_file, asset.positions)
+        if asset.skin is None:
+            raise ValueError(
+                f"Scene mesh {geometry_id!r} ({asset.name!r}) has no skin weights"
+            )
+        results[geometry_id] = deform_skinned_positions(
+            asset, joint_world_matrices, positions=positions,
+        )
+    return results
+
