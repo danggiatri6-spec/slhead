@@ -40,11 +40,41 @@ def _source(parent: ET.Element, source_id: str, array_id: str, values: list,
     _add(common, "accessor", {"source": f"#{array_id}", "count": str(count), "stride": str(stride)})
 
 
+
+def validate_sl_upload_limits(asset: MeshAsset) -> list[str]:
+    """Return known Second Life rigged-mesh uploader constraint violations.
+
+    VATs' rig exporter documents the viewer/uploader limits it checks. SLHead
+    emits one geometry and one triangles primitive today, so the 8-face limit
+    is not currently reachable; per-face vertex, joint and influence limits are.
+    """
+    errors: list[str] = []
+    if asset.skin is None:
+        return ["Rigged mesh upload requires skin weights"]
+    if len(asset.positions) > 65534:
+        errors.append(
+            f"Mesh has {len(asset.positions)} vertices; SL upload face limit is 65534"
+        )
+    if len(asset.skin.joint_names) > 110:
+        errors.append(
+            f"Skin lists {len(asset.skin.joint_names)} joints; SL mesh-object limit is 110"
+        )
+    for vertex, influences in enumerate(asset.skin.vertex_influences):
+        if len(influences) > 4:
+            errors.append(f"Vertex {vertex} has {len(influences)} influences; SL supports at most 4")
+            if len(errors) >= 20:
+                break
+    return errors
+
+
 def export_dae(asset: MeshAsset, path: str | Path) -> Path:
     """Write an interoperable COLLADA 1.4.1 rigged mesh file and return its path."""
     report = validate_asset(asset)
     if not report.ok:
         raise ValueError("Cannot export invalid asset: " + "; ".join(report.errors))
+    upload_errors = validate_sl_upload_limits(asset)
+    if upload_errors:
+        raise ValueError("Cannot export SL-incompatible rig: " + "; ".join(upload_errors))
     if asset.skin is None or not asset.skeleton.joints:
         raise ValueError("Rigged COLLADA export requires a skeleton and skin weights")
     if asset.uvs is not None and asset.face_uv_indices is None:
