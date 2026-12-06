@@ -1,8 +1,8 @@
-"""Evaluate Linden avatar_lad param_skeleton bone distortions.
+"""Evaluate Linden avatar_lad skeleton and collision-volume distortions.
 
-The evaluator follows LLPolySkeletalDistortion's additive scale/position
-updates while keeping the source coordinate frame. It returns local transforms;
-it does not invent matrix or axis conversions.
+This is a deterministic, base-pose evaluator of the Viewer parameter semantics.
+It preserves Linden source coordinates and does not perform bind-matrix or
+coordinate-system conversion.
 """
 from __future__ import annotations
 
@@ -21,54 +21,108 @@ class LindenJointTransform:
     position: Vector3
 
 
+@dataclass(frozen=True)
+class LindenCollisionVolumeTransform:
+    name: str
+    parent_bone: str
+    scale: Vector3
+    position: Vector3
+
+
+@dataclass(frozen=True)
+class LindenSkeletonEvaluation:
+    joints: dict[str, LindenJointTransform]
+    collision_volumes: dict[str, LindenCollisionVolumeTransform]
+
+
+def _effective_weight(parameter, values: Mapping[int | str, float], sex: str) -> float:
+    raw = values.get(parameter.parameter_id, values.get(parameter.name, parameter.default))
+    weight = float(raw)
+    if not math.isfinite(weight):
+        raise ValueError(f"Parameter {parameter.name!r} is not finite")
+    weight = min(parameter.maximum, max(parameter.minimum, weight))
+    if parameter.sex not in ("both", sex):
+        weight = parameter.default
+    return weight
+
+
 def evaluate_linden_skeleton_parameters(
     definition: LindenAvatarDefinition,
     skeleton: LindenSkeletonDefinition,
     values: Mapping[int | str, float],
     *,
     sex: str = "both",
-) -> dict[str, LindenJointTransform]:
-    """Return skeleton-local scale/position after all direct skeleton params.
+) -> LindenSkeletonEvaluation:
+    """Evaluate direct skeleton and volume-morph contributions from base pose.
 
-    Values may be keyed by parameter ID or name. Missing values use XML
-    defaults; supplied values are clamped. Driver parameters should be
-    evaluated first and their resulting target values merged into values.
-    A parameter's sex filter is respected. Bone scale/offset vectors are
-    multiplied by the effective parameter weight exactly as Viewer data
-    specifies. Base transforms come from avatar_skeleton.xml.
+    For skeleton parameters, bone scale/offset vectors are multiplied by the
+    effective parameter weight. A collision volume inherits its immediate
+    parent bone's scale deformation, matching LLAvatarJointCollisionVolume's
+    inheritScale() behavior. For mesh morph parameters, param_morph volume
+    entries independently add scale/position deltas to named collision volumes.
+
+    Driver parameters must be evaluated first; pass their resolved target
+    parameter values in the same mapping. This function intentionally computes
+    an absolute result from the immutable XML base pose, avoiding accumulated
+    floating-point drift from repeated UI slider updates.
     """
     bones = {bone.name: bone for bone in skeleton.bones}
-    scale_delta: dict[str, list[float]] = {}
-    offset_delta: dict[str, list[float]] = {}
+    volumes = {volume.name: volume for volume in skeleton.collision_volumes}
+    joint_scale_delta: dict[str, list[float]] = {}
+    joint_offset_delta: dict[str, list[float]] = {}
+    volume_scale_delta: dict[str, list[float]] = {}
+    volume_offset_delta: dict[str, list[float]] = {}
 
     for parameter in definition.parameters:
-        if parameter.kind != "skeleton" or not parameter.skeleton_bone_deltas:
-            continue
-        raw = values.get(parameter.parameter_id, values.get(parameter.name, parameter.default))
-        weight = float(raw)
-        if not math.isfinite(weight):
-            raise ValueError(f"Skeleton parameter {parameter.name!r} is not finite")
-        weight = min(parameter.maximum, max(parameter.minimum, weight))
-        if parameter.sex not in ("both", sex):
-            weight = parameter.default
-        for delta in parameter.skeleton_bone_deltas:
-            if delta.name not in bones:
-                raise ValueError(
-                    f"Skeleton parameter {parameter.name!r} references missing bone {delta.name!r}"
-                )
-            target_scale = scale_delta.setdefault(delta.name, [0.0, 0.0, 0.0])
-            for axis in range(3):
-                target_scale[axis] += delta.scale[axis] * weight
-            if delta.offset is not None:
-                target_offset = offset_delta.setdefault(delta.name, [0.0, 0.0, 0.0])
+        weight = _effective_weight(parameter, values, sex)
+        if parameter.kind == "skeleton":
+            for delta in parameter.skeleton_bone_deltas:
+                if delta.name not in bones:
+                    raise ValueError(
+                        f"Skeleton parameter {parameter.name!r} references missing bone {delta.name!r}"
+                    )
+                target = joint_scale_delta.setdefault(delta.name, [0.0, 0.0, 0.0])
                 for axis in range(3):
-                    target_offset[axis] += delta.offset[axis] * weight
+                    target[axis] += delta.scale[axis] * weight
+                if delta.offset is not None:
+                    target_pos = joint_offset_delta.setdefault(delta.name, [0.0, 0.0, 0.0])
+                    for axis in range(3):
+                        target_pos[axis] += delta.offset[axis] * weight
+        elif parameter.kind == "morph":
+            for volume_name, scale, position in parameter.volume_morphs:
+                if volume_name not in volumes:
+                    continue
+                if scale is not None:
+                    target = volume_scale_delta.setdefault(volume_name, [0.0, 0.0, 0.0])
+                    for axis in range(3):
+                        target[axis] += scale[axis] * weight
+                if position is not None:
+                    target_pos = volume_offset_delta.setdefault(volume_name, [0.0, 0.0, 0.0])
+                    for axis in range(3):
+                        target_pos[axis] += position[axis] * weight
 
-    result: dict[str, LindenJointTransform] = {}
+    joints: dict[str, LindenJointTransform] = {}
     for name, bone in bones.items():
-        scale = tuple(bone.scale[i] + scale_delta.get(name, [0.0] * 3)[i]
+        scale = tuple(bone.scale[i] + joint_scale_delta.get(name, [0.0] * 3)[i]
                       for i in range(3))
-        position = tuple(bone.position[i] + offset_delta.get(name, [0.0] * 3)[i]
-                          for i in range(3))
-        result[name] = LindenJointTransform(name, scale, position)  # type: ignore[arg-type]
-    return result
+        position = tuple(bone.position[i] + joint_offset_delta.get(name, [0.0] * 3)[i]
+                         for i in range(3))
+        joints[name] = LindenJointTransform(name, scale, position)  # type: ignore[arg-type]
+
+    collision_transforms: dict[str, LindenCollisionVolumeTransform] = {}
+    for name, volume in volumes.items():
+        inherited = [0.0, 0.0, 0.0]
+        # Only the immediate parent is consulted: Viewer inheritScale() is
+        # false for ordinary joints and true for collision-volume joints.
+        parent_delta = joint_scale_delta.get(volume.parent_bone)
+        if parent_delta is not None:
+            inherited = [volume.scale[i] * parent_delta[i] for i in range(3)]
+        scale = tuple(volume.scale[i] + inherited[i] +
+                      volume_scale_delta.get(name, [0.0] * 3)[i] for i in range(3))
+        position = tuple(volume.position[i] +
+                         volume_offset_delta.get(name, [0.0] * 3)[i] for i in range(3))
+        collision_transforms[name] = LindenCollisionVolumeTransform(
+            name, volume.parent_bone, scale, position  # type: ignore[arg-type]
+        )
+
+    return LindenSkeletonEvaluation(joints, collision_transforms)
