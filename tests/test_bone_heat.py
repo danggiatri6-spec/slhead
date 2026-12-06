@@ -40,7 +40,7 @@ def test_rejects_unanchored_components_and_invalid_seeds():
 
 def test_rejects_non_triangular_faces_and_unseeded_isolated_vertices():
     positions = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [2, 2, 2]], dtype=float)
-    with pytest.raises(ValueError, match="triangulated"):
+    with pytest.raises(ValueError, match="triangular"):
         generate_bone_heat_weights(positions[:3], np.array([[0, 1, 2, 0]]), ("root",), {"root": {0: 1}})
     with pytest.raises(ValueError, match="component"):
         generate_bone_heat_weights(positions, np.array([[0, 1, 2]]), ("root",), {"root": {0: 1}})
