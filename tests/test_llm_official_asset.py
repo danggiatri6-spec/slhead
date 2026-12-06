@@ -67,3 +67,39 @@ def test_official_head_uses_viewer_pivot_skinning_pipeline():
     deformed = deform_with_skin_matrices(asset, matrices)
     assert deformed.shape == asset.positions.shape
     assert np.isfinite(deformed).all()
+
+
+def test_official_head_packed_weights_fit_viewer_render_palette():
+    skeleton_path = os.environ.get("SLHEAD_OFFICIAL_SKELETON")
+    llm_path = os.environ.get("SLHEAD_OFFICIAL_HEAD_LLM")
+    if not skeleton_path or not llm_path:
+        pytest.skip("Official Viewer skeleton and head LLM integration assets are not configured")
+
+    from core.sl.skeleton_xml import parse_linden_skeleton
+    from core.sl.joint_transforms import evaluate_linden_joint_world_transforms
+    from core.sl.viewer_joint_palette import build_linden_viewer_joint_palette
+    from core.skin.skinning import deform_with_linden_packed_weights
+
+    skeleton = parse_linden_skeleton(skeleton_path)
+    mesh = parse_llm(llm_path)
+    world = evaluate_linden_joint_world_transforms(skeleton)
+    palette = build_linden_viewer_joint_palette(
+        skeleton, world, mesh.skin_joints,
+    )
+    assert len(palette) >= len(mesh.skin_joints)
+
+    packed = mesh.packed_weights
+    assert packed is not None
+    indices = np.floor(packed).astype(np.int64)
+    fractions = packed - indices
+    assert indices.min() >= 0
+    assert indices.max() < len(palette)
+    interpolated = fractions > 1e-7
+    assert np.all(indices[interpolated] + 1 < len(palette))
+
+    deformed = deform_with_linden_packed_weights(
+        mesh.positions, packed,
+        [entry.matrix_column_major for entry in palette],
+    )
+    assert deformed.shape == mesh.positions.shape
+    assert np.isfinite(deformed).all()
