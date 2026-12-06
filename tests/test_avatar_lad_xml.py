@@ -70,3 +70,24 @@ def test_parser_rejects_wrong_root_and_malformed_driven_ids():
     </driver_parameters></linden_avatar>"""
     with pytest.raises(ValueError, match="without id"):
         parse_linden_avatar_lad(bad)
+
+
+
+def test_missing_default_uses_viewer_zero_and_nonfinite_values_are_rejected():
+    xml = """<linden_avatar>
+      <mesh file_name="head.llm">
+        <param id="1" name="Centered" value_min="-.5" value_max="1">
+          <param_morph/>
+        </param>
+      </mesh>
+    </linden_avatar>"""
+    parsed = parse_linden_avatar_lad(xml)
+    assert parsed.parameters[0].default == 0.0
+
+    bad_vector = """<linden_avatar><mesh file_name="head.llm">
+      <param id="2" name="Bad"><param_morph>
+        <volume_morph name="HEAD" scale="nan 0 0"/>
+      </param_morph></param>
+    </mesh></linden_avatar>"""
+    with pytest.raises(ValueError, match="NaN or infinity"):
+        parse_linden_avatar_lad(bad_vector)
