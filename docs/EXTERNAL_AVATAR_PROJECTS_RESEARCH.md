@@ -153,3 +153,8 @@ This avoids the current trap of assuming every visual parameter directly corresp
 ## Scope and cautions
 
 This research does not claim that the external projects are interchangeable with SL's appearance system. VRM uses glTF morph targets and humanoid conventions; MakeHuman uses its own target/asset format; Ruth2 provides SL-compatible assets; VATs is SL-focused but its source needs a separate inspection. Reuse engineering ideas and verify every format conversion against Linden's viewer behavior.
+
+
+### Sparse Morph implementation landed in SLHead
+
+SLHead now has `SparseMorphTarget` in `core/asset/model.py`. It stores unique vertex indices and compact per-index XYZ deltas, validates finite values and index shape, and applies deltas only to affected vertices. The Linden `.llm` importer now coalesces sparse records and creates these sparse targets instead of allocating one dense XYZ array per Morph. This follows the sparse-target pattern observed in VRM Avatar Maker while preserving Linden's original vertex index space. Tests cover sparse deformation, non-mutation, invalid indices and non-finite weights.
