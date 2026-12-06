@@ -165,3 +165,75 @@ def evaluate_linden_joint_world_transforms(
             "unreachable or cyclic bones: " + ", ".join(unresolved)
         )
     return result
+
+
+@dataclass(frozen=True)
+class LindenCollisionVolumeWorldTransform:
+    name: str
+    parent_bone: str
+    world_position: Vector3
+    world_rotation_xyzw: tuple[float, float, float, float]
+    local_scale: Vector3
+    world_matrix: tuple[tuple[float, float, float, float], ...]
+
+
+def evaluate_linden_collision_volume_world_transforms(
+    skeleton: LindenSkeletonDefinition,
+    joint_world_transforms: Mapping[str, LindenJointWorldTransform],
+    volume_local_transforms: Mapping[str, object] | None = None,
+) -> dict[str, LindenCollisionVolumeWorldTransform]:
+    """Compose collision-volume child transforms using LLJoint hierarchy rules.
+
+    Collision volumes are actual children of their owning bone in the Viewer
+    hierarchy. Their local offset is scaled by the parent's local scale and
+    rotated by its world rotation; their world rotation is local * parent.
+    Their own local scale is used in the resulting matrix. Skeletal
+    inheritScale distortion has already been resolved by the appearance
+    evaluator and is supplied through volume_local_transforms.
+    """
+    overrides = volume_local_transforms or {}
+    result: dict[str, LindenCollisionVolumeWorldTransform] = {}
+    for volume in skeleton.collision_volumes:
+        parent = joint_world_transforms.get(volume.parent_bone)
+        if parent is None:
+            raise LindenJointTransformError(
+                f"{volume.name}: missing parent world transform {volume.parent_bone!r}"
+            )
+        override = overrides.get(volume.name)
+        local_position = np.asarray(
+            getattr(override, "position", volume.position), dtype=np.float64
+        )
+        local_scale = np.asarray(
+            getattr(override, "scale", volume.scale), dtype=np.float64
+        )
+        if (local_position.shape != (3,) or local_scale.shape != (3,)
+                or not np.isfinite(local_position).all()
+                or not np.isfinite(local_scale).all()):
+            raise LindenJointTransformError(
+                f"{volume.name}: invalid collision-volume position or scale"
+            )
+        local_rotation = _euler_xyz_quaternion(volume.rotation_degrees)
+        parent_rotation = np.asarray(parent.world_rotation_xyzw, dtype=np.float64)
+        parent_scale = np.asarray(parent.local_scale, dtype=np.float64)
+        world_position = (
+            np.asarray(parent.world_position, dtype=np.float64)
+            + _rotate(parent_rotation, parent_scale * local_position)
+        )
+        world_rotation = _qmul(local_rotation, parent_rotation)
+        world_rotation /= np.linalg.norm(world_rotation)
+        matrix = np.eye(4, dtype=np.float64)
+        matrix[:3, :3] = _rotation_matrix(world_rotation) @ np.diag(local_scale)
+        matrix[:3, 3] = world_position
+        if not np.isfinite(matrix).all():
+            raise LindenJointTransformError(
+                f"{volume.name}: non-finite collision-volume world matrix"
+            )
+        result[volume.name] = LindenCollisionVolumeWorldTransform(
+            name=volume.name,
+            parent_bone=volume.parent_bone,
+            world_position=tuple(float(v) for v in world_position),
+            world_rotation_xyzw=tuple(float(v) for v in world_rotation),
+            local_scale=tuple(float(v) for v in local_scale),
+            world_matrix=tuple(tuple(float(v) for v in row) for row in matrix),
+        )
+    return result
