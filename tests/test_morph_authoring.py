@@ -97,3 +97,18 @@ def test_vertex_mask_is_immutable():
     mask = VertexMask(np.array([0.5, 1.0]))
     with pytest.raises(ValueError):
         mask.weights[0] = 0.0
+
+ 
+def test_symmetric_width_sculpt_flips_lateral_displacement():
+    mesh = MeshAsset(
+        "width-test",
+        np.array([[-0.1, 0., 0.], [0.1, 0., 0.]]),
+        np.empty((0, 3), dtype=np.int64),
+    )
+    session = MorphAuthoringSession(mesh, "face_width")
+    session.push((-0.1, 0., 0.), 0.12, (-1., 0., 0.), 0.01,
+                 symmetry_axis=0, symmetry_plane=0.0)
+    delta = session.build().deltas
+    assert delta[0, 0] < 0
+    assert delta[1, 0] > 0
+    assert delta[0, 0] == pytest.approx(-delta[1, 0])
