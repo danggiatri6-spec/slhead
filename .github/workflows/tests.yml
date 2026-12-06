@@ -16,4 +16,12 @@ jobs:
         with:
           python-version: "3.11"
       - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest
+      - name: Download pinned Ruth2 v4 integration asset
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/RuthAndRoth/Ruth2/aab3faf9ddb2d5c69cd5746f4bc4233c9d990270/Mesh/Ruth2_v4/DAE/Ruth2v4Head.dae \
+            --output /tmp/Ruth2v4Head.dae
+      - name: Run tests including real rigged head round-trip
+        env:
+          SLHEAD_RUTH2_DAE: /tmp/Ruth2v4Head.dae
+        run: python -m pytest
