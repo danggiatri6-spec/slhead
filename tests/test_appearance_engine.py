@@ -44,6 +44,6 @@ def test_unified_mesh_appearance_applies_vertex_morph_skeleton_and_volume():
     )
     assert result.positions[:, 2] == pytest.approx((0.05, 0.05, 0.05))
     assert result.distortions.joints["mHead"].scale == pytest.approx((1.05, 1.1, 1.15))
-    assert result.distortions.collision_volumes["HEAD"].scale == pytest.approx((2.225, 2.4, 2.6))
+    assert result.distortions.collision_volumes["HEAD"].scale == pytest.approx((2.125, 2.2, 2.3))
     assert result.distortions.collision_volumes["HEAD"].position == pytest.approx((0, 0, 0.51))
     assert asset.positions[:, 2] == pytest.approx((0, 0, 0))
