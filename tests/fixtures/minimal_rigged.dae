@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <library_geometries><geometry id="head" name="MinimalHead"><mesh>
+    <source id="positions"><float_array id="positions-array" count="9">0 0 0 1 0 0 0 1 0</float_array><technique_common><accessor source="#positions-array" count="3" stride="3"/></technique_common></source>
+    <source id="uvs"><float_array id="uvs-array" count="6">0 0 1 0 0 1</float_array><technique_common><accessor source="#uvs-array" count="3" stride="2"/></technique_common></source>
+    <vertices id="vertices"><input semantic="POSITION" source="#positions"/></vertices>
+    <triangles count="1"><input semantic="VERTEX" source="#vertices" offset="0"/><input semantic="TEXCOORD" source="#uvs" offset="1" set="0"/><p>0 0 1 1 2 2</p></triangles>
+  </mesh></geometry></library_geometries>
+  <library_controllers><controller id="head-skin"><skin source="#head">
+    <source id="joint-names"><Name_array id="joint-names-array" count="2">mRoot mHead</Name_array><technique_common><accessor source="#joint-names-array" count="2" stride="1"/></technique_common></source>
+    <source id="weights"><float_array id="weights-array" count="3">1 0.7 0.3</float_array><technique_common><accessor source="#weights-array" count="3" stride="1"/></technique_common></source>
+    <joints><input semantic="JOINT" source="#joint-names"/></joints>
+    <vertex_weights count="3"><input semantic="JOINT" source="#joint-names" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1 2 1</vcount><v>1 0 0 1 1 2 1 0</v></vertex_weights>
+  </skin></controller></library_controllers>
+</COLLADA>
