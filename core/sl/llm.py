@@ -138,12 +138,21 @@ class LlmMesh:
     ) -> MeshAsset:
         if self.is_lod or self.positions is None or self.tex_coords is None:
             raise LlmFormatError("Only a base LLM mesh can be converted to MeshAsset")
-        deltas: dict[str, MorphTarget] = {}
+        deltas: dict[str, SparseMorphTarget] = {}
         for morph in self.morphs:
-            array = np.zeros_like(self.positions)
-            for item in morph.vertices:
-                array[item.vertex_index] += np.asarray(item.coord, dtype=np.float64)
-            deltas[morph.name] = MorphTarget(morph.name, array)
+            raw_indices = np.asarray(
+                [item.vertex_index for item in morph.vertices], dtype=np.int64
+            )
+            raw_deltas = np.asarray(
+                [item.coord for item in morph.vertices], dtype=np.float64
+            ).reshape((-1, 3))
+            # Coalesce repeated records deterministically before constructing the
+            # immutable sparse target.
+            indices, inverse = np.unique(raw_indices, return_inverse=True)
+            compact = np.zeros((len(indices), 3), dtype=np.float64)
+            if len(indices):
+                np.add.at(compact, inverse, raw_deltas)
+            deltas[morph.name] = SparseMorphTarget(morph.name, indices, compact)
         asset = MeshAsset(
             name=name,
             positions=self.positions.copy(),
