@@ -123,6 +123,13 @@ class LlmMesh:
             raise LlmFormatError("Decoded skin weights failed validation: " + "; ".join(errors[:5]))
         return result
 
+    def to_skin_weights_from_skeleton(self, skeleton) -> SkinWeights:
+        """Decode weights using an expanded pair table built from Linden skeleton XML."""
+        from .skin_weights import build_linden_expanded_joint_pairs
+
+        pairs = build_linden_expanded_joint_pairs(skeleton, self.skin_joints)
+        return self.to_skin_weights(pairs)
+
     def to_mesh_asset(
         self,
         name: str = "Linden Mesh",
