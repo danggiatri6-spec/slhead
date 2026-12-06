@@ -26,8 +26,14 @@ jobs:
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_head.llm \
             --output /tmp/avatar_head.llm
-      - name: Run tests including real rigged head and official LLM
+      - name: Download pinned official avatar appearance definition
+        run: |
+          curl --fail --location --silent --show-error \\
+            https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_lad.xml \\
+            --output /tmp/avatar_lad.xml
+      - name: Run tests including real rigged head, official LLM and avatar parameters
         env:
           SLHEAD_RUTH2_DAE: /tmp/Ruth2v4Head.dae
           SLHEAD_OFFICIAL_HEAD_LLM: /tmp/avatar_head.llm
+          SLHEAD_OFFICIAL_AVATAR_LAD: /tmp/avatar_lad.xml
         run: python -m pytest
