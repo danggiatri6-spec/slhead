@@ -151,25 +151,36 @@ def evaluate_linden_appearance_distortions(
     sex: str = "both",
     skeleton=None,
 ) -> LindenAppearanceDistortions:
-    """Evaluate driver, skeletal and collision-volume effects as one appearance pass.
+    """Evaluate driver, skeletal and collision-volume effects in one pass.
 
-    Direct mesh vertex morphs consume the returned effective_parameter_values
-    through apply_linden_morph_parameters; this function does not mutate meshes.
+    When a parsed Linden skeleton is supplied, the authoritative evaluator
+    applies Viewer parent/child and collision-volume inheritance semantics.
+    Direct vertex morphs consume effective_parameter_values separately.
     """
     effective = resolve_linden_effective_parameter_values(definition, values)
-    joints = evaluate_linden_skeleton_distortions(
-        definition, effective, base_scales=base_joint_scales,
-        base_positions=base_joint_positions, sex=sex,
-    )
-    volumes = (
-        evaluate_linden_collision_volume_transforms(
-            skeleton, definition, effective, mesh_file=mesh_file, sex=sex,
+    if skeleton is not None:
+        from .skeletal_distortion import evaluate_linden_skeleton_parameters
+
+        evaluated = evaluate_linden_skeleton_parameters(
+            definition, skeleton, effective, sex=sex,
         )
-        if skeleton is not None else evaluate_linden_volume_morphs(
+        joints = {
+            name: LindenJointTransform(item.scale, item.position)
+            for name, item in evaluated.joints.items()
+        }
+        volumes = {
+            name: LindenCollisionVolumeTransform(item.scale, item.position)
+            for name, item in evaluated.collision_volumes.items()
+        }
+    else:
+        joints = evaluate_linden_skeleton_distortions(
+            definition, effective, base_scales=base_joint_scales,
+            base_positions=base_joint_positions, sex=sex,
+        )
+        volumes = evaluate_linden_volume_morphs(
             definition, effective, base_scales=base_volume_scales,
             base_positions=base_volume_positions, mesh_file=mesh_file,
         )
-    )
     return LindenAppearanceDistortions(effective, joints, volumes)
 
 
