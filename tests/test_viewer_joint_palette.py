@@ -55,3 +55,16 @@ def test_viewer_palette_reinserts_ancestor_after_switching_extended_branch():
         ("base", None),
         ("right", "right"),
     ]
+
+
+def test_viewer_palette_uses_base_skeleton_root_as_its_own_ancestor():
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="1">
+      <bone name="mPelvis" pos="0 0 0" pivot="0 0 0.1" support="base"/>
+    </linden_skeleton>""")
+    world = evaluate_linden_joint_world_transforms(skeleton)
+    palette = build_linden_viewer_joint_palette(skeleton, world, ("mPelvis",))
+
+    assert len(palette) == 1
+    assert palette[0].joint_name == "mPelvis"
+    assert palette[0].skin_joint_name == "mPelvis"
+    assert palette[0].pivot_source_joint == "mPelvis"
