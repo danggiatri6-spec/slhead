@@ -1,4 +1,4 @@
-""""Evaluate Linden skeletal and collision-volume appearance distortions.
+"""Evaluate Linden skeletal and collision-volume appearance distortions.
 
 XML scale/offset values are deltas multiplied by the effective parameter weight
 and added to the current joint/collision-volume transform. They are not
@@ -112,3 +112,56 @@ def evaluate_linden_volume_morphs(
         )
         for name, (scale_delta, pos_delta) in deltas.items()
     }
+
+
+@dataclass(frozen=True)
+class LindenAppearanceDistortions:
+    effective_parameter_values: dict[int | str, float]
+    joints: dict[str, LindenJointTransform]
+    collision_volumes: dict[str, LindenCollisionVolumeTransform]
+
+
+def resolve_linden_effective_parameter_values(
+    definition: LindenAvatarDefinition,
+    values: Mapping[int | str, float],
+) -> dict[int | str, float]:
+    """Resolve driver outputs into their target visual-parameter IDs and names."""
+    from .driver import evaluate_linden_driver
+
+    effective: dict[int | str, float] = dict(values)
+    for driver in definition.parameters:
+        if driver.kind != "driver":
+            continue
+        driver_value = _parameter_weight(driver, values)
+        for driven in evaluate_linden_driver(definition, driver, driver_value):
+            effective[driven.target.parameter_id] = driven.value
+            effective[driven.target.name] = driven.value
+    return effective
+
+
+def evaluate_linden_appearance_distortions(
+    definition: LindenAvatarDefinition,
+    values: Mapping[int | str, float],
+    *,
+    base_joint_scales: Mapping[str, Vector3] | None = None,
+    base_joint_positions: Mapping[str, Vector3] | None = None,
+    base_volume_scales: Mapping[str, Vector3] | None = None,
+    base_volume_positions: Mapping[str, Vector3] | None = None,
+    mesh_file: str | None = None,
+    sex: str = "both",
+) -> LindenAppearanceDistortions:
+    """Evaluate driver, skeletal and collision-volume effects as one appearance pass.
+
+    Direct mesh vertex morphs consume the returned effective_parameter_values
+    through apply_linden_morph_parameters; this function does not mutate meshes.
+    """
+    effective = resolve_linden_effective_parameter_values(definition, values)
+    joints = evaluate_linden_skeleton_distortions(
+        definition, effective, base_scales=base_joint_scales,
+        base_positions=base_joint_positions, sex=sex,
+    )
+    volumes = evaluate_linden_volume_morphs(
+        definition, effective, base_scales=base_volume_scales,
+        base_positions=base_volume_positions, mesh_file=mesh_file,
+    )
+    return LindenAppearanceDistortions(effective, joints, volumes)
