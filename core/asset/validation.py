@@ -1,7 +1,7 @@
 """Non-destructive asset integrity checks."""
 from __future__ import annotations
 from dataclasses import dataclass, field
-from .model import MeshAsset
+from .model import MeshAsset, SparseMorphTarget
 
 
 @dataclass
@@ -60,6 +60,9 @@ def validate_asset(asset: MeshAsset) -> ValidationReport:
         if missing:
             report.errors.append(f"Skin references joints missing from skeleton: {sorted(missing)}")
     for name, morph in asset.morphs.items():
-        if morph.deltas.shape != asset.positions.shape:
+        if isinstance(morph, SparseMorphTarget):
+            if len(morph.vertex_indices) and morph.vertex_indices.max() >= len(asset.positions):
+                report.errors.append(f"Sparse Morph {name!r} has vertex indices outside the base mesh")
+        elif morph.deltas.shape != asset.positions.shape:
             report.errors.append(f"Morph {name!r} does not match base vertex array")
     return report
