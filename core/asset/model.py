@@ -67,6 +67,7 @@ class MeshAsset:
     metadata: dict[str, object] = field(default_factory=dict)
     # Per-face-corner UV indices preserve seams where one position has multiple UVs.
     face_uv_indices: np.ndarray | None = None
+    bind_shape_matrix: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
         self.positions = np.asarray(self.positions, dtype=np.float64)
