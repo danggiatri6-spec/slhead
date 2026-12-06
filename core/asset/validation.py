@@ -28,10 +28,15 @@ def validate_asset(asset: MeshAsset) -> ValidationReport:
         report.warnings.append("UV coordinates exist but per-face-corner UV indices are missing; seam-safe export is not possible")
     if asset.bind_shape_matrix is not None and len(asset.bind_shape_matrix) != 16:
         report.errors.append("Bind Shape Matrix must contain 16 values")
-    joint_names = set(asset.skeleton.joint_names)
+    joint_name_list = asset.skeleton.joint_names
+    joint_names = set(joint_name_list)
+    if len(joint_names) != len(joint_name_list):
+        report.errors.append("Skeleton joint names must be unique")
     for joint in asset.skeleton.joints:
         if joint.inverse_bind_matrix is not None and len(joint.inverse_bind_matrix) != 16:
             report.errors.append(f"Joint {joint.name!r} inverse bind matrix must contain 16 values")
+        if joint.bind_transform is not None and len(joint.bind_transform) != 16:
+            report.errors.append(f"Joint {joint.name!r} bind transform must contain 16 values")
         if joint.parent is not None and joint.parent not in joint_names:
             report.errors.append(f"Joint {joint.name!r} has missing parent {joint.parent!r}")
         if joint.parent == joint.name:
