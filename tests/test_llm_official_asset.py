@@ -237,3 +237,51 @@ def test_official_viewer_native_llm_scene_deforms_all_loaded_weighted_meshes():
             scene_assets[geometry_id].positions, original,
             err_msg=f"{geometry_id} source positions were mutated",
         )
+
+    # Prove that a real avatar_lad visual parameter changes its owning mesh,
+    # rather than merely proving that the base meshes can be skinned.
+    from core.sl.morph_binding import resolve_linden_morph_bindings
+
+    resolution = resolve_linden_morph_bindings(
+        definition, llm_meshes, mesh_files=set(
+            asset.metadata["mesh_file"] for asset in scene_assets.values()
+        ),
+    )
+    geometry_by_file = {
+        asset.metadata["mesh_file"]: geometry_id
+        for geometry_id, asset in scene_assets.items()
+    }
+    candidate = None
+    for binding in resolution.bindings:
+        geometry_id = geometry_by_file.get(binding.mesh_file)
+        if geometry_id is None or binding.maximum <= binding.minimum:
+            continue
+        morph = scene_assets[geometry_id].morphs[binding.morph_name]
+        if np.any(np.abs(morph.deltas) > 1e-12):
+            candidate = (binding, geometry_id)
+            break
+
+    assert candidate is not None, "Official weighted meshes must expose a non-zero bound Morph"
+    binding, target_geometry = candidate
+    changed_value = (
+        binding.maximum if abs(binding.maximum - binding.default) > 1e-8
+        else binding.minimum
+    )
+    assert abs(changed_value - binding.default) > 1e-8
+
+    changed = deform_linden_scene_llm_appearance(
+        definition, skeleton, llm_meshes, scene,
+        {binding.parameter_id: changed_value},
+    )
+    assert not np.allclose(
+        changed[target_geometry], results[target_geometry],
+        rtol=1e-7, atol=1e-9,
+    ), (
+        f"Changing {binding.parameter_name!r} did not deform "
+        f"its owning mesh {target_geometry!r}"
+    )
+    np.testing.assert_array_equal(
+        scene_assets[target_geometry].positions,
+        source_positions[target_geometry],
+        err_msg="Non-default Morph evaluation mutated source mesh positions",
+    )
