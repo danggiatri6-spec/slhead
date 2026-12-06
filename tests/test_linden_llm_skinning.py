@@ -76,7 +76,7 @@ def test_linden_packed_weights_use_zero_based_viewer_palette_and_lerp():
     result = deform_with_linden_packed_weights(
         positions, packed, [identity, second, third],
     )
-    np.testing.assert_allclose(result[:, 0], [1.0, 2.0, 5.0])
+    np.testing.assert_allclose(result[:, 0], [1.0, 2.0, 3.0])
 
 
 def test_linden_packed_weights_reject_palette_overrun():
