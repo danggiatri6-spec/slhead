@@ -26,6 +26,11 @@ jobs:
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_head.llm \
             --output /tmp/avatar_head.llm
+      - name: Download pinned official avatar skeleton
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_skeleton.xml \
+            --output /tmp/avatar_skeleton.xml
       - name: Download pinned official avatar appearance definition
         run: |
           curl --fail --location --silent --show-error \
@@ -36,4 +41,5 @@ jobs:
           SLHEAD_RUTH2_DAE: /tmp/Ruth2v4Head.dae
           SLHEAD_OFFICIAL_HEAD_LLM: /tmp/avatar_head.llm
           SLHEAD_OFFICIAL_AVATAR_LAD: /tmp/avatar_lad.xml
+          SLHEAD_OFFICIAL_SKELETON: /tmp/avatar_skeleton.xml
         run: python -m pytest
