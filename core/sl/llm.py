@@ -14,7 +14,7 @@ from typing import TypeAlias
 
 import numpy as np
 
-from core.asset.model import MeshAsset, MorphTarget
+from core.asset.model import MeshAsset, MorphTarget, SkinWeights
 
 LlmSource: TypeAlias = bytes | bytearray | memoryview | str | Path
 MAGIC = b"Linden Binary Mesh 1.0"
@@ -63,6 +63,65 @@ class LlmMesh:
     morphs: tuple[LlmMorph, ...]
     vertex_remaps: tuple[tuple[int, int], ...]
     trailing_bytes: int = 0
+
+    def to_skin_weights(
+        self,
+        expanded_joint_pairs: tuple[tuple[str, str | None], ...] | list[tuple[str, str | None]],
+    ) -> SkinWeights:
+        """Decode Linden's packed scalar weights using an explicit expanded joint table.
+
+        Each float stores a 1-based pair slot in its integer part and an
+        interpolation factor in its fractional part. The slot selects a
+        primary joint and its following child. This table is deliberately
+        supplied by the caller because it depends on the mesh's expanded
+        skeleton traversal, not merely on the file's skin-joint name table.
+        """
+        if self.is_lod or not self.has_weights or self.packed_weights is None:
+            raise LlmFormatError("This mesh has no base-mesh skin weights")
+        pairs = tuple(expanded_joint_pairs)
+        if not pairs:
+            raise LlmFormatError("Expanded joint pair table cannot be empty")
+        declared = set(self.skin_joints)
+        for slot, pair in enumerate(pairs):
+            if len(pair) != 2:
+                raise LlmFormatError(f"Expanded joint slot {slot} must contain (primary, child)")
+            primary, child = pair
+            if not primary or primary not in declared:
+                raise LlmFormatError(f"Expanded joint slot {slot} has unknown primary joint {primary!r}")
+            if child is not None and child not in declared:
+                raise LlmFormatError(f"Expanded joint slot {slot} has unknown child joint {child!r}")
+
+        influences: list[list[tuple[int, float]]] = []
+        joint_index = {name: index for index, name in enumerate(self.skin_joints)}
+        for vertex, raw in enumerate(self.packed_weights.tolist()):
+            value = float(raw)
+            if not math.isfinite(value) or value < 0:
+                raise LlmFormatError(f"Vertex {vertex} has invalid packed weight {value!r}")
+            if value == 0.0:
+                influences.append([])
+                continue
+            one_based_slot = math.floor(value)
+            fraction = value - one_based_slot
+            if one_based_slot < 1 or one_based_slot > len(pairs):
+                raise LlmFormatError(
+                    f"Vertex {vertex} packed joint slot {one_based_slot} is outside "
+                    f"the expanded table of {len(pairs)} slots"
+                )
+            primary, child = pairs[one_based_slot - 1]
+            row = [(joint_index[primary], 1.0 - fraction)]
+            if fraction > 1e-7:
+                if child is None:
+                    raise LlmFormatError(
+                        f"Vertex {vertex} interpolates from terminal joint {primary!r}"
+                    )
+                row.append((joint_index[child], fraction))
+            influences.append([(index, weight) for index, weight in row if weight > 1e-7])
+
+        result = SkinWeights(self.skin_joints, influences)
+        errors = result.validate(len(self.packed_weights))
+        if errors:
+            raise LlmFormatError("Decoded skin weights failed validation: " + "; ".join(errors[:5]))
+        return result
 
     def to_mesh_asset(self, name: str = "Linden Mesh") -> MeshAsset:
         if self.is_lod or self.positions is None or self.tex_coords is None:
