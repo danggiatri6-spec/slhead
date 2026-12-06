@@ -6,6 +6,7 @@ import pytest
 
 from core.sl.avatar_lad_xml import parse_linden_avatar_lad
 from core.sl.llm import parse_llm
+from core.asset.model import SparseMorphTarget
 from core.sl.morph_binding import (
     apply_linden_morph_parameters,
     resolve_linden_morph_bindings,
