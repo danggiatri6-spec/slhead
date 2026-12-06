@@ -11,6 +11,8 @@ class Joint:
     name: str
     parent: str | None = None
     inverse_bind_matrix: tuple[float, ...] | None = None
+    # COLLADA column-major 4x4 local transform in the bind pose.
+    bind_transform: tuple[float, ...] | None = None
 
 
 @dataclass
