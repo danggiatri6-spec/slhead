@@ -36,10 +36,16 @@ jobs:
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_lad.xml \
             --output /tmp/avatar_lad.xml
-      - name: Run tests including real rigged head, official LLM and avatar parameters
+      - name: Download pinned Linden Lab Bento rigged Collada sample
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/secondlife/creator-resources/6aeb0b4cdd7a535eabd6b2d5e428f16a6af4aa2d/models/collada/male_2016_08_05.dae \
+            --output /tmp/bento_male.dae
+      - name: Run tests including official head, Bento rig and avatar parameters
         env:
           SLHEAD_RUTH2_DAE: /tmp/Ruth2v4Head.dae
           SLHEAD_OFFICIAL_HEAD_LLM: /tmp/avatar_head.llm
           SLHEAD_OFFICIAL_AVATAR_LAD: /tmp/avatar_lad.xml
           SLHEAD_OFFICIAL_SKELETON: /tmp/avatar_skeleton.xml
+          SLHEAD_BENTO_DAE: /tmp/bento_male.dae
         run: python -m pytest
