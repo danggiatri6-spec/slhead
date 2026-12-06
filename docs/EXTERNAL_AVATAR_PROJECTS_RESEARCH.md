@@ -241,3 +241,6 @@ The latest tests exercise real pinned Viewer head/skeleton/appearance assets, Ru
 
 
 Mesh-context handling is also explicit in the unified evaluator: volume morph entries are filtered by the selected .llm mesh file, so repeated avatar_lad parameter IDs on head/eyelash or other mesh contexts cannot accidentally stack unrelated volume deltas.
+
+
+SLHead now exposes evaluate_linden_mesh_appearance as a per-mesh orchestration entry point: it resolves driver values once, applies the bound native vertex Morphs to a fresh position array, and returns the matching skeleton and collision-volume transforms for the same mesh context. It is the first shared domain-engine entry point suitable for both desktop and cloud front ends; UI integration and real Viewer parity tests remain separate work.
