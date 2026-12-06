@@ -1,14 +1,15 @@
-"""Lightweight topology utilities for SLHead's Blender-independent mesh core.
+"""Lightweight topology and normal utilities for SLHead's Blender-independent mesh core.
 
-The API operates on MeshAsset's indexed polygon faces. It intentionally avoids
-an editable half-edge/BMesh data structure: SL head authoring is primarily
-topology-preserving, so compact adjacency tables are sufficient for the first
-runtime implementation.
+The API operates on indexed polygon faces and deliberately avoids an editable
+half-edge/BMesh dependency. Geometry helpers return derived arrays and never
+mutate the source MeshAsset.
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Mapping
 
 import numpy as np
 
@@ -18,17 +19,20 @@ from .model import MeshAsset
 @dataclass(frozen=True)
 class MeshTopology:
     vertex_neighbors: tuple[tuple[int, ...], ...]
-    edge_faces: dict[tuple[int, int], tuple[int, ...]]
+    edge_faces: Mapping[tuple[int, int], tuple[int, ...]]
     boundary_edges: tuple[tuple[int, int], ...]
     non_manifold_edges: tuple[tuple[int, int], ...]
 
     @classmethod
     def build(cls, asset: MeshAsset) -> "MeshTopology":
-        neighbors = [set() for _ in range(len(asset.positions))]
+        vertex_count = len(asset.positions)
+        neighbors = [set() for _ in range(vertex_count)]
         edge_faces: dict[tuple[int, int], list[int]] = defaultdict(list)
 
         for face_index, face in enumerate(asset.faces):
             indices = [int(v) for v in face]
+            if any(v < 0 or v >= vertex_count for v in indices):
+                raise ValueError(f"Face {face_index} contains an out-of-range vertex index")
             if len(set(indices)) != len(indices):
                 raise ValueError(f"Face {face_index} contains repeated vertex indices")
             for i, vertex in enumerate(indices):
@@ -38,7 +42,9 @@ class MeshTopology:
                 neighbors[following].add(vertex)
                 edge_faces[edge].append(face_index)
 
-        frozen_edges = {edge: tuple(indices) for edge, indices in edge_faces.items()}
+        frozen_edges = MappingProxyType(
+            {edge: tuple(indices) for edge, indices in edge_faces.items()}
+        )
         boundary = tuple(sorted(edge for edge, faces in frozen_edges.items() if len(faces) == 1))
         non_manifold = tuple(sorted(edge for edge, faces in frozen_edges.items() if len(faces) > 2))
         return cls(
@@ -46,7 +52,52 @@ class MeshTopology:
             edge_faces=frozen_edges,
             boundary_edges=boundary,
             non_manifold_edges=non_manifold,
+            _faces=tuple(tuple(int(v) for v in face) for face in asset.faces),
         )
+
+    def face_normals(self, positions: np.ndarray) -> np.ndarray:
+        """Return unit Newell normals for polygon faces; degenerate faces yield zero."""
+        points = np.asarray(positions, dtype=np.float64)
+        if points.shape != (len(self.vertex_neighbors), 3):
+            raise ValueError("Positions must have shape (vertex_count, 3)")
+        if not np.all(np.isfinite(points)):
+            raise ValueError("Positions must be finite")
+        normals = np.zeros((len(self._faces), 3), dtype=np.float64)
+        for face_index, face in enumerate(self._faces):
+            polygon = points[list(face)]
+            following = np.roll(polygon, -1, axis=0)
+            normal = np.array([
+                np.sum((polygon[:, 1] - following[:, 1]) * (polygon[:, 2] + following[:, 2])),
+                np.sum((polygon[:, 2] - following[:, 2]) * (polygon[:, 0] + following[:, 0])),
+                np.sum((polygon[:, 0] - following[:, 0]) * (polygon[:, 1] + following[:, 1])),
+            ])
+            length = np.linalg.norm(normal)
+            if length > 0.0:
+                normals[face_index] = normal / length
+        return normals
+
+    def vertex_normals(self, positions: np.ndarray) -> np.ndarray:
+        """Return area-weighted unit vertex normals; isolated/degenerate vertices are zero."""
+        points = np.asarray(positions, dtype=np.float64)
+        if points.shape != (len(self.vertex_neighbors), 3):
+            raise ValueError("Positions must have shape (vertex_count, 3)")
+        if not np.all(np.isfinite(points)):
+            raise ValueError("Positions must be finite")
+        accumulated = np.zeros_like(points)
+        for face in self._faces:
+            polygon = points[list(face)]
+            following = np.roll(polygon, -1, axis=0)
+            raw = np.array([
+                np.sum((polygon[:, 1] - following[:, 1]) * (polygon[:, 2] + following[:, 2])),
+                np.sum((polygon[:, 2] - following[:, 2]) * (polygon[:, 0] + following[:, 0])),
+                np.sum((polygon[:, 0] - following[:, 0]) * (polygon[:, 1] + following[:, 1])),
+            ])
+            for vertex in face:
+                accumulated[vertex] += raw
+        lengths = np.linalg.norm(accumulated, axis=1)
+        nonzero = lengths > 0.0
+        accumulated[nonzero] /= lengths[nonzero, None]
+        return accumulated
 
     def laplacian_smooth(self, values: np.ndarray, factor: float = 0.25,
                          iterations: int = 1, *, preserve_boundary: bool = False) -> np.ndarray:
@@ -83,3 +134,5 @@ class MeshTopology:
         return self.laplacian_smooth(
             values, factor, iterations, preserve_boundary=preserve_boundary
         )
+
+    _faces: tuple[tuple[int, ...], ...] = ()
