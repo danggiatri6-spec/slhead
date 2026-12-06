@@ -270,7 +270,19 @@ def deform_linden_llm_mesh_appearance(
     final_matrices = build_linden_skinning_matrices(
         skeleton, world, asset.skin.joint_names,
     )
-    morphed = apply_linden_appearance_morphs(
-        definition, llm_meshes, assets, effective, sex=sex,
-    ).get(mesh_file, asset.positions.copy())
+    # Resolve only this mesh's Morph records. A single-mesh preview must not
+    # require unrelated avatar_upper/avatar_lower/eyelash assets to be loaded.
+    resolution = resolve_linden_morph_bindings(
+        definition, {mesh_file: llm_mesh},
+    )
+    missing_for_mesh = [
+        item for item in resolution.missing_morphs if item[0] == mesh_file
+    ]
+    if missing_for_mesh:
+        details = ", ".join(f"{mesh}:{morph}" for mesh, morph in missing_for_mesh)
+        raise ValueError(f"Missing LLM Morph records required by avatar_lad: {details}")
+    bindings = resolution.by_mesh.get(mesh_file, ())
+    morphed = apply_linden_morph_parameters(
+        asset, bindings, effective, mesh_file=mesh_file, sex=sex,
+    )
     return deform_with_skin_matrices(asset, final_matrices, positions=morphed)
