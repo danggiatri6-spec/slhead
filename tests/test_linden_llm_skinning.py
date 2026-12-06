@@ -60,3 +60,30 @@ def test_native_llm_path_applies_morph_then_viewer_pivot_skinning():
     )
     np.testing.assert_allclose(result[:, 2], [0.25, 0.25, 0.25])
     np.testing.assert_allclose(asset.positions, base)
+
+
+def test_linden_packed_weights_use_zero_based_viewer_palette_and_lerp():
+    from core.skin.skinning import deform_with_linden_packed_weights
+
+    positions = np.asarray([[1., 0., 0.], [1., 0., 0.], [1., 0., 0.]])
+    packed = np.asarray([0.0, 0.5, 1.0])
+    identity = np.eye(4)
+    second = np.eye(4)
+    second[0, 3] = 2.0
+    third = np.eye(4)
+    third[0, 3] = 4.0
+
+    result = deform_with_linden_packed_weights(
+        positions, packed, [identity, second, third],
+    )
+    np.testing.assert_allclose(result[:, 0], [1.0, 2.0, 5.0])
+
+
+def test_linden_packed_weights_reject_palette_overrun():
+    import pytest
+    from core.skin.skinning import SkinningError, deform_with_linden_packed_weights
+
+    with pytest.raises(SkinningError, match="exceeds palette size"):
+        deform_with_linden_packed_weights(
+            np.asarray([[0., 0., 0.]]), np.asarray([1.0]), [np.eye(4)],
+        )
