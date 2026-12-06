@@ -51,7 +51,7 @@ def _resolve_source(mesh: ET.Element, source_id: str) -> tuple[list[float], int]
     return values, stride
 
 
-def _parse_geometry(root: ET.Element) -> tuple[str, np.ndarray, np.ndarray, np.ndarray | None, int]:
+def _parse_geometry(root: ET.Element) -> tuple[str, np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None, int]:
     geometries = [e for e in root.iter() if _tag(e) == "geometry"]
     if not geometries:
         raise ColladaImportError("No COLLADA geometry found")
@@ -88,25 +88,31 @@ def _parse_geometry(root: ET.Element) -> tuple[str, np.ndarray, np.ndarray, np.n
     if vertex_indices.size and (vertex_indices.min() < 0 or vertex_indices.max() >= len(positions)):
         raise ColladaImportError("Primitive references an out-of-range vertex")
 
+    uv_input = next((e for e in inputs if e.get("semantic") == "TEXCOORD" and e.get("set", "0") == "0"), None)
+    corner_uv_indices = tuples[:, int(uv_input.get("offset", "0"))] if uv_input is not None else None
     if _tag(primitive) == "triangles":
         if len(vertex_indices) % 3:
             raise ColladaImportError("Triangle index count is not divisible by 3")
         faces = vertex_indices.reshape(-1, 3)
+        face_uv_indices = corner_uv_indices.reshape(-1, 3) if corner_uv_indices is not None else None
     else:
         vcount = np.asarray(_floats(_first(primitive, "vcount")), dtype=np.int64)
-        faces_list, cursor = [], 0
+        faces_list, uv_faces_list, cursor = [], [], 0
         for count in vcount:
             polygon = vertex_indices[cursor:cursor + count]
+            uv_polygon = corner_uv_indices[cursor:cursor + count] if corner_uv_indices is not None else None
             if len(polygon) != count or count < 3:
                 raise ColladaImportError("Invalid polylist vcount")
             for i in range(1, count - 1):
                 faces_list.append([polygon[0], polygon[i], polygon[i + 1]])
+                if uv_polygon is not None:
+                    uv_faces_list.append([uv_polygon[0], uv_polygon[i], uv_polygon[i + 1]])
             cursor += count
         if cursor != len(vertex_indices):
             raise ColladaImportError("polylist vcount does not consume index stream")
         faces = np.asarray(faces_list, dtype=np.int64)
+        face_uv_indices = np.asarray(uv_faces_list, dtype=np.int64) if corner_uv_indices is not None else None
 
-    uv_input = next((e for e in inputs if e.get("semantic") == "TEXCOORD" and e.get("set", "0") == "0"), None)
     uvs = None
     if uv_input is not None:
         uv_values, uv_stride = _resolve_source(mesh, uv_input.get("source", ""))
@@ -116,7 +122,9 @@ def _parse_geometry(root: ET.Element) -> tuple[str, np.ndarray, np.ndarray, np.n
         # DAE UV indices may be split at seams; preserve the source UV table here.
         uvs = uv_array
 
-    return geometry.get("name") or geometry.get("id") or "DAE Mesh", positions, faces, uvs, len(geometries)
+    if face_uv_indices is not None and uvs is not None and face_uv_indices.size and face_uv_indices.max() >= len(uvs):
+        raise ColladaImportError("Primitive references an out-of-range UV index")
+    return geometry.get("name") or geometry.get("id") or "DAE Mesh", positions, faces, uvs, face_uv_indices, len(geometries)
 
 
 def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeights] | None:
@@ -184,9 +192,10 @@ def import_dae(path: str | Path) -> MeshAsset:
         raise ColladaImportError(f"Cannot read COLLADA file: {exc}") from exc
     if _tag(root) != "COLLADA":
         raise ColladaImportError("File root is not COLLADA")
-    name, positions, faces, uvs, geometry_count = _parse_geometry(root)
+    name, positions, faces, uvs, face_uv_indices, geometry_count = _parse_geometry(root)
     parsed_skin = _parse_skin(root, len(positions))
     skeleton, skin = parsed_skin if parsed_skin else (Skeleton(), None)
     return MeshAsset(name, positions, faces, uvs, skeleton, skin,
                      metadata={"geometry_count": geometry_count, "source_format": "COLLADA",
-                               "import_scope": "first geometry; triangles/polylist; first skin controller"})
+                               "import_scope": "first geometry; triangles/polylist; first skin controller"},
+                     face_uv_indices=face_uv_indices)
