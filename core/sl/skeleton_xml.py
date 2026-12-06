@@ -47,12 +47,24 @@ class LindenBone:
 
 
 @dataclass(frozen=True)
+class LindenCollisionVolume:
+    name: str
+    parent_bone: str
+    position: Vector3
+    rotation_degrees: Vector3
+    end: Vector3
+    scale: Vector3
+    support: str | None = None
+
+
+@dataclass(frozen=True)
 class LindenSkeletonDefinition:
     version: str
     declared_bone_count: int
     declared_collision_volume_count: int
     bones: tuple[LindenBone, ...]
     collision_volume_names: tuple[str, ...]
+    collision_volumes: tuple[LindenCollisionVolume, ...] = ()
 
     @property
     def bone_names(self) -> tuple[str, ...]:
@@ -94,12 +106,22 @@ def parse_linden_skeleton(source: str | bytes | Path) -> LindenSkeletonDefinitio
 
     bones: list[LindenBone] = []
     collision_names: list[str] = []
+    collision_volumes: list[LindenCollisionVolume] = []
 
-    def visit_collision_volumes(element: ET.Element) -> None:
+    def visit_collision_volumes(element: ET.Element, parent_bone: str) -> None:
         for item in element.findall("collision_volume"):
             name = item.get("name")
             if name:
                 collision_names.append(name)
+                collision_volumes.append(LindenCollisionVolume(
+                    name=name,
+                    parent_bone=parent_bone,
+                    position=_vector3(item.get("pos"), field=f"{name}.pos", default=(0.0, 0.0, 0.0)),
+                    rotation_degrees=_vector3(item.get("rot"), field=f"{name}.rot", default=(0.0, 0.0, 0.0)),
+                    end=_vector3(item.get("end"), field=f"{name}.end", default=(0.0, 0.0, 0.0)),
+                    scale=_vector3(item.get("scale"), field=f"{name}.scale", default=(1.0, 1.0, 1.0)),
+                    support=item.get("support"),
+                ))
 
     def visit_bone(element: ET.Element, parent: str | None) -> None:
         name = element.get("name")
@@ -123,7 +145,7 @@ def parse_linden_skeleton(source: str | bytes | Path) -> LindenSkeletonDefinitio
             aliases=tuple(element.get("aliases", "").split()),
         )
         bones.append(bone)
-        visit_collision_volumes(element)
+        visit_collision_volumes(element, name)
         for child in element.findall("bone"):
             visit_bone(child, name)
 
@@ -142,6 +164,7 @@ def parse_linden_skeleton(source: str | bytes | Path) -> LindenSkeletonDefinitio
         declared_collision_volume_count=declared_volumes,
         bones=tuple(bones),
         collision_volume_names=tuple(collision_names),
+        collision_volumes=tuple(collision_volumes),
     )
     errors = definition.validate()
     if errors:
