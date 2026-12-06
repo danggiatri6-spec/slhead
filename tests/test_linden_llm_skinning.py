@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from core.asset.model import MeshAsset, MorphTarget, SkinWeights
+from core.asset.model import MeshAsset, MorphTarget
 from core.sl.avatar_lad_xml import parse_linden_avatar_lad
 from core.sl.morph_binding import deform_linden_llm_mesh_appearance
 from core.sl.skeleton_xml import parse_linden_skeleton
@@ -51,7 +51,6 @@ def test_native_llm_path_applies_morph_then_viewer_pivot_skinning():
     base = np.asarray([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]])
     asset = MeshAsset(
         name="head", positions=base, faces=np.asarray([[0, 1, 2]]),
-        skin=SkinWeights(("mHead",), [[(0, 1.0)] for _ in range(3)]),
         morphs={"Smile": MorphTarget("Smile", np.tile([0., 0., 0.1], (3, 1)))},
     )
     llm_mesh = SimpleNamespace(
