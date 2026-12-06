@@ -127,61 +127,141 @@ def _parse_geometry(root: ET.Element) -> tuple[str, np.ndarray, np.ndarray, np.n
     return geometry.get("name") or geometry.get("id") or "DAE Mesh", positions, faces, uvs, face_uv_indices, len(geometries)
 
 
-def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeights] | None:
+def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeights, tuple[float, ...] | None] | None:
     controllers = [e for e in root.iter() if _tag(e) == "controller"]
     if not controllers:
         return None
-    skin = _first(controllers[0], "skin")
-    if skin is None:
+    skin_element = _first(controllers[0], "skin")
+    if skin_element is None:
         return None
-    sources = {e.get("id"): e for e in _children(skin, "source")}
 
-    joint_input = next((e for e in skin.iter() if _tag(e) == "input" and e.get("semantic") == "JOINT"), None)
-    weight_input = next((e for e in skin.iter() if _tag(e) == "input" and e.get("semantic") == "WEIGHT"), None)
-    if joint_input is None or weight_input is None:
-        raise ColladaImportError("Skin controller lacks JOINT or WEIGHT input")
+    sources = {e.get("id"): e for e in _children(skin_element, "source")}
 
-    def source_names(source_ref: str) -> list[str]:
+    def read_source(source_ref: str, kind: str) -> tuple[list, int]:
         source = sources.get(source_ref.lstrip("#"))
         if source is None:
             raise ColladaImportError(f"Missing skin source {source_ref}")
-        name_array = next((e for e in source if _tag(e) in {"Name_array", "IDREF_array"}), None)
-        if name_array is None or name_array.text is None:
-            raise ColladaImportError("Joint source has no Name_array/IDREF_array")
-        return name_array.text.split()
+        array = next((e for e in source if _tag(e) in {"float_array", "Name_array", "IDREF_array"}), None)
+        if array is None or array.text is None:
+            raise ColladaImportError(f"Skin source {source_ref} has no supported array")
+        values = array.text.split() if kind == "name" else _floats(array)
+        accessor = next((e for e in source.iter() if _tag(e) == "accessor"), None)
+        stride = int(accessor.get("stride", "1")) if accessor is not None else 1
+        offset = int(accessor.get("offset", "0")) if accessor is not None else 0
+        count = int(accessor.get("count", "0")) if accessor is not None else 0
+        if stride < 1 or offset < 0:
+            raise ColladaImportError(f"Invalid accessor for skin source {source_ref}")
+        if count:
+            values = values[offset:offset + count * stride]
+        else:
+            values = values[offset:]
+        if len(values) % stride:
+            raise ColladaImportError(f"Invalid accessor data for skin source {source_ref}")
+        return values, stride
 
-    joint_names = source_names(joint_input.get("source", ""))
+    joints_element = _first(skin_element, "joints")
+    if joints_element is None:
+        raise ColladaImportError("Skin controller has no joints element")
+    joint_inputs = _children(joints_element, "input")
+    joint_input = next((e for e in joint_inputs if e.get("semantic") == "JOINT"), None)
+    bind_input = next((e for e in joint_inputs if e.get("semantic") == "INV_BIND_MATRIX"), None)
+    if joint_input is None:
+        raise ColladaImportError("Skin joints has no JOINT input")
+    joint_names_raw, name_stride = read_source(joint_input.get("source", ""), "name")
+    if name_stride != 1:
+        joint_names_raw = [joint_names_raw[i] for i in range(0, len(joint_names_raw), name_stride)]
+    joint_names = [str(x) for x in joint_names_raw]
+
+    inverse_bind_matrices: list[tuple[float, ...] | None] = [None] * len(joint_names)
+    if bind_input is not None:
+        matrix_values, matrix_stride = read_source(bind_input.get("source", ""), "float")
+        if matrix_stride < 16:
+            raise ColladaImportError("Inverse bind matrix accessor stride must be at least 16")
+        matrix_rows = [matrix_values[i:i + matrix_stride][:16] for i in range(0, len(matrix_values), matrix_stride)]
+        if len(matrix_rows) != len(joint_names):
+            raise ColladaImportError("Inverse bind matrix count does not match joint count")
+        inverse_bind_matrices = [tuple(float(v) for v in row) for row in matrix_rows]
+
+    weight_input = next((e for e in skin_element.iter() if _tag(e) == "input" and e.get("semantic") == "WEIGHT"), None)
+    if weight_input is None:
+        raise ColladaImportError("Skin controller lacks WEIGHT input")
     weight_source = sources.get(weight_input.get("source", "").lstrip("#"))
     if weight_source is None:
         raise ColladaImportError("Missing weight source")
-    weight_values = _floats(_first(weight_source, "float_array"))
-    weights_element = _first(skin, "vertex_weights")
+    weight_array = _first(weight_source, "float_array")
+    weight_values = _floats(weight_array)
+    weight_accessor = next((e for e in weight_source.iter() if _tag(e) == "accessor"), None)
+    weight_offset = int(weight_accessor.get("offset", "0")) if weight_accessor is not None else 0
+    weight_stride = int(weight_accessor.get("stride", "1")) if weight_accessor is not None else 1
+    weight_count = int(weight_accessor.get("count", "0")) if weight_accessor is not None else 0
+    weight_values = weight_values[weight_offset:weight_offset + weight_count * weight_stride if weight_count else None]
+    if weight_stride < 1 or len(weight_values) % weight_stride:
+        raise ColladaImportError("Invalid weight source accessor")
+    weight_values = [float(weight_values[i]) for i in range(0, len(weight_values), weight_stride)]
+
+    weights_element = _first(skin_element, "vertex_weights")
     if weights_element is None:
         raise ColladaImportError("Skin controller has no vertex_weights")
     inputs = _children(weights_element, "input")
     offsets = {e.get("semantic"): int(e.get("offset", "0")) for e in inputs}
-    stride = max(offsets.values(), default=0) + 1
-    vcount = [int(x) for x in (_first(weights_element, "vcount").text or "").split()]
-    v = [int(x) for x in (_first(weights_element, "v").text or "").split()]
+    if "JOINT" not in offsets or "WEIGHT" not in offsets:
+        raise ColladaImportError("vertex_weights lacks JOINT or WEIGHT input")
+    tuple_width = max(offsets.values()) + 1
+    vcount_element, v_element = _first(weights_element, "vcount"), _first(weights_element, "v")
+    if vcount_element is None or v_element is None:
+        raise ColladaImportError("vertex_weights lacks vcount or v")
+    vcount = [int(x) for x in (vcount_element.text or "").split()]
+    v = [int(x) for x in (v_element.text or "").split()]
     if len(vcount) != vertex_count:
         raise ColladaImportError(f"Skin vertex count {len(vcount)} != geometry vertices {vertex_count}")
+    if sum(vcount) * tuple_width != len(v):
+        raise ColladaImportError("Skin index stream length does not match vcount")
     influences, cursor = [], 0
     for count in vcount:
         row = []
         for _ in range(count):
-            pair = v[cursor:cursor + stride]
-            if len(pair) != stride:
-                raise ColladaImportError("Truncated skin vertex index stream")
+            pair = v[cursor:cursor + tuple_width]
             ji, wi = pair[offsets["JOINT"]], pair[offsets["WEIGHT"]]
-            if ji >= len(joint_names) or wi >= len(weight_values):
+            if ji < 0 or ji >= len(joint_names) or wi < 0 or wi >= len(weight_values):
                 raise ColladaImportError("Skin joint/weight index out of range")
             row.append((ji, weight_values[wi]))
-            cursor += stride
+            cursor += tuple_width
         influences.append(row)
-    if cursor != len(v):
-        raise ColladaImportError("Skin index stream has trailing values")
-    skeleton = Skeleton([Joint(name) for name in joint_names])
-    return skeleton, SkinWeights(tuple(joint_names), influences)
+
+    # Rebuild parent relationships from the active visual scene's JOINT nodes.
+    visual_scenes = [e for e in root.iter() if _tag(e) == "visual_scene"]
+    joint_node_by_name: dict[str, ET.Element] = {}
+    parent_name_by_name: dict[str, str | None] = {}
+    joint_name_set = set(joint_names)
+
+    def walk(node: ET.Element, nearest_joint: str | None) -> None:
+        current_parent = nearest_joint
+        if _tag(node) == "node":
+            node_type = node.get("type", "")
+            candidates = [node.get("sid"), node.get("id"), node.get("name")]
+            matched = next((str(value) for value in candidates if value and value in joint_name_set), None)
+            if matched and (node_type == "JOINT" or matched not in joint_node_by_name):
+                joint_node_by_name[matched] = node
+                parent_name_by_name[matched] = nearest_joint
+                current_parent = matched
+        for child in node:
+            if _tag(child) in {"node"}:
+                walk(child, current_parent)
+
+    for scene in visual_scenes:
+        for node in scene:
+            if _tag(node) == "node":
+                walk(node, None)
+    joints = [
+        Joint(name, parent_name_by_name.get(name), inverse_bind_matrices[i])
+        for i, name in enumerate(joint_names)
+    ]
+    bind_shape_element = _first(skin_element, "bind_shape_matrix")
+    bind_shape_values = _floats(bind_shape_element)
+    if bind_shape_values and len(bind_shape_values) != 16:
+        raise ColladaImportError("bind_shape_matrix must contain exactly 16 values")
+    bind_shape_matrix = tuple(bind_shape_values) if bind_shape_values else None
+    return Skeleton(joints), SkinWeights(tuple(joint_names), influences), bind_shape_matrix
 
 
 def import_dae(path: str | Path) -> MeshAsset:
@@ -194,8 +274,8 @@ def import_dae(path: str | Path) -> MeshAsset:
         raise ColladaImportError("File root is not COLLADA")
     name, positions, faces, uvs, face_uv_indices, geometry_count = _parse_geometry(root)
     parsed_skin = _parse_skin(root, len(positions))
-    skeleton, skin = parsed_skin if parsed_skin else (Skeleton(), None)
+    skeleton, skin, bind_shape_matrix = parsed_skin if parsed_skin else (Skeleton(), None, None)
     return MeshAsset(name, positions, faces, uvs, skeleton, skin,
                      metadata={"geometry_count": geometry_count, "source_format": "COLLADA",
                                "import_scope": "first geometry; triangles/polylist; first skin controller"},
-                     face_uv_indices=face_uv_indices)
+                     face_uv_indices=face_uv_indices, bind_shape_matrix=bind_shape_matrix)
