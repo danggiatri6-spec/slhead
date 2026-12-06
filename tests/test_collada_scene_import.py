@@ -21,7 +21,7 @@ def test_import_scene_keeps_each_geometry_and_matching_controller(tmp_path):
     assert len(scene) == 2
     assert scene.metadata["geometry_count"] == 2
     assert scene["head"].skin is not None
-    assert scene["geometry"].skeleton.joint_names == ("mRoot", "mHead")
+    assert scene["head"].skeleton.joint_names == ("mRoot", "mHead")
     assert scene["eye-geometry"].skin is None
     assert scene["eye-geometry"].skeleton.joints == []
     assert scene["eye-geometry"].positions.shape == (3, 3)
@@ -44,10 +44,10 @@ def test_import_scene_matches_multiple_controllers_by_geometry_source(tmp_path):
     path = tmp_path / "multi-rigged-geometry.dae"
     source.write(path, encoding="utf-8", xml_declaration=True)
     scene = import_dae_scene(path)
-    assert scene["geometry"].skin is not None
+    assert scene["head"].skin is not None
     assert scene["teeth-geometry"].skin is not None
-    assert scene["geometry"].skin.vertex_influences == scene["teeth-geometry"].skin.vertex_influences
-    assert scene["geometry"].skeleton.joint_names == scene["teeth-geometry"].skeleton.joint_names
+    assert scene["head"].skin.vertex_influences == scene["teeth-geometry"].skin.vertex_influences
+    assert scene["head"].skeleton.joint_names == scene["teeth-geometry"].skeleton.joint_names
 
 
 def test_import_scene_rejects_duplicate_geometry_ids(tmp_path):
