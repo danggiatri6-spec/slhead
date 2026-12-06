@@ -161,3 +161,34 @@ def apply_linden_appearance_morphs(
             asset, bindings, effective, mesh_file=mesh_file, sex=sex,
         )
     return results
+
+
+
+def deform_linden_mesh_appearance(
+    definition: LindenAvatarDefinition,
+    llm_meshes: Mapping[str, LlmMesh],
+    assets: Mapping[str, MeshAsset],
+    values: Mapping[int | str, float],
+    joint_world_matrices: Mapping[str, tuple[float, ...] | np.ndarray],
+    *,
+    mesh_file: str,
+    sex: str = "both",
+) -> np.ndarray:
+    """Run avatar_lad Morphs first, then COLLADA skinning for one mesh.
+
+    The caller supplies current joint world matrices after evaluating the
+    Linden skeleton. This keeps parameter evaluation and generic skinning
+    separate while providing a single preview/deformation entry point.
+    """
+    from core.skin.skinning import deform_skinned_positions
+
+    morphed = apply_linden_appearance_morphs(
+        definition, llm_meshes, assets, values, sex=sex,
+    )
+    asset = assets.get(mesh_file)
+    if asset is None:
+        raise ValueError(f"No MeshAsset supplied for avatar mesh {mesh_file!r}")
+    positions = morphed.get(mesh_file, asset.positions.copy())
+    return deform_skinned_positions(
+        asset, joint_world_matrices, positions=positions,
+    )
