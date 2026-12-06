@@ -4,6 +4,7 @@ import copy
 import numpy as np
 
 from core.asset.scene import MeshScene
+from core.asset.model import SkinWeights
 from core.collada import export_dae_scene, import_dae_scene, import_dae
 
 
@@ -16,7 +17,10 @@ def test_multi_mesh_rigged_scene_export_import_round_trip_preserves_uv_seams(tmp
     # rig to this topology using the minimal rigged fixture's shared skeleton.
     rig = import_dae(FIXTURES / "minimal_rigged.dae")
     first.skeleton = rig.skeleton
-    first.skin = rig.skin
+    first.skin = SkinWeights(
+        rig.skin.joint_names,
+        rig.skin.vertex_influences + [rig.skin.vertex_influences[0]],
+    )
     first.bind_shape_matrix = rig.bind_shape_matrix
     first.name = "head surface"
 
