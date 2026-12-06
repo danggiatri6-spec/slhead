@@ -9,7 +9,10 @@
   <library_controllers><controller id="head-skin"><skin source="#head">
     <source id="joint-names"><Name_array id="joint-names-array" count="2">mRoot mHead</Name_array><technique_common><accessor source="#joint-names-array" count="2" stride="1"/></technique_common></source>
     <source id="weights"><float_array id="weights-array" count="3">1 0.7 0.3</float_array><technique_common><accessor source="#weights-array" count="3" stride="1"/></technique_common></source>
-    <joints><input semantic="JOINT" source="#joint-names"/></joints>
+    <source id="inverse-bind"><float_array id="inverse-bind-array" count="32">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</float_array><technique_common><accessor source="#inverse-bind-array" count="2" stride="16"/></technique_common></source>
+    <bind_shape_matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</bind_shape_matrix>
+    <joints><input semantic="JOINT" source="#joint-names"/><input semantic="INV_BIND_MATRIX" source="#inverse-bind"/></joints>
     <vertex_weights count="3"><input semantic="JOINT" source="#joint-names" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1 2 1</vcount><v>1 0 0 1 1 2 1 0</v></vertex_weights>
   </skin></controller></library_controllers>
+  <library_visual_scenes><visual_scene id="Scene"><node id="mRoot" sid="mRoot" name="mRoot" type="JOINT"><node id="mHead" sid="mHead" name="mHead" type="JOINT"/></node></visual_scene></library_visual_scenes>
 </COLLADA>
