@@ -65,6 +65,8 @@ class MeshAsset:
     skin: SkinWeights | None = None
     morphs: Mapping[str, MorphTarget] = field(default_factory=dict)
     metadata: dict[str, object] = field(default_factory=dict)
+    # Per-face-corner UV indices preserve seams where one position has multiple UVs.
+    face_uv_indices: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         self.positions = np.asarray(self.positions, dtype=np.float64)
@@ -79,6 +81,14 @@ class MeshAsset:
                 raise ValueError("UVs must have shape (uv_count, 2)")
         if self.faces.size and (self.faces.min() < 0 or self.faces.max() >= len(self.positions)):
             raise ValueError("Face index out of range")
+        if self.face_uv_indices is not None:
+            self.face_uv_indices = np.asarray(self.face_uv_indices, dtype=np.int64)
+            if self.face_uv_indices.shape != self.faces.shape:
+                raise ValueError("Face UV indices must have the same shape as faces")
+            if self.uvs is None:
+                raise ValueError("Face UV indices require a UV coordinate table")
+            if self.face_uv_indices.size and (self.face_uv_indices.min() < 0 or self.face_uv_indices.max() >= len(self.uvs)):
+                raise ValueError("Face UV index out of range")
 
     def apply_morphs(self, weights: Mapping[str, float]) -> np.ndarray:
         """Return deformed positions without mutating topology, UVs, rig or base positions."""
