@@ -182,12 +182,13 @@ def export_dae(asset: MeshAsset, path: str | Path) -> Path:
     return output
 
 
-def _remap_ids(element: ET.Element, prefix: str) -> None:
-    """Prefix every local XML ID and its fragment references in a copied subtree."""
+def _remap_ids(element: ET.Element, prefix: str, external_ids: dict[str, str] | None = None) -> None:
+    """Prefix local IDs and remap fragment references, including cross-library IDs."""
     id_map = {
         node.get("id"): f"{prefix}-{node.get('id')}"
         for node in element.iter() if node.get("id")
     }
+    id_map.update(external_ids or {})
     for node in element.iter():
         old_id = node.get("id")
         if old_id:
@@ -250,8 +251,10 @@ def export_dae_scene(scene: MeshScene, path: str | Path) -> Path:
             geometry = next(e for e in source_geometry_lib if e.tag == _tag("geometry"))
             controller = next(e for e in source_controller_lib if e.tag == _tag("controller"))
             if index:
+                original_geometry_id = geometry.get("id")
+                prefixed_geometry_id = f"mesh{index}-{original_geometry_id}"
                 _remap_ids(geometry, f"mesh{index}")
-                _remap_ids(controller, f"mesh{index}")
+                _remap_ids(controller, f"mesh{index}", {original_geometry_id: prefixed_geometry_id})
                 geometry_library.append(geometry)
                 controller_library.append(controller)
             else:
