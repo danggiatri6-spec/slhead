@@ -49,10 +49,55 @@ parent's deformation to every descendant bone.
 
 ## Current boundary
 
-This is not yet a complete avatar runtime. The evaluator currently produces
-source-space local joint transforms and collision-volume transforms. It does
-not yet compose the full Viewer joint world matrices, evaluate animation,
-generate SL joint world matrices from the source skeleton hierarchy, evaluate
-animation, or serialize every Viewer-specific bind/axis convention. Generic
-COLLADA skinning is implemented once those world matrices are supplied. Those are separate next steps and must
-be validated against reference outputs before being called SL-compatible.
+This is not yet a complete avatar runtime. The standalone engine now composes
+base-pose Linden joint world matrices and feeds them into generic COLLADA linear
+blend skinning after vertex Morph application. Animation, complete collision
+volume world-transform/render behavior, SL-specific bind/axis serialization,
+and validation against Viewer-produced posed mesh output remain future work.
+
+
+## Viewer joint world-matrix composition
+
+The implementation in `core/sl/joint_transforms.py` is based on the pinned
+Viewer sources:
+
+- `indra/llcharacter/lljoint.cpp`: `LLJoint::init()` enables
+  `scaleChildOffset`; `LLJoint::setRotation()` stores the local quaternion;
+  `updateWorldMatrix()` delegates to `LLXformMatrix::updateMatrix()`.
+- `indra/llmath/xform.cpp`: child world position is parent world position plus
+  the parent-rotated child local position, with the child offset first
+  component-wise multiplied by parent scale; world rotation is local rotation
+  multiplied by parent world rotation; the matrix uses this joint's local
+  scale, world rotation and world position.
+- `indra/llappearance/llavatarappearance.cpp`: XML rotations are initialized
+  with `mayaQ(rot.x, rot.y, rot.z, LLQuaternion::XYZ)`; XML pivot is stored as
+  skin offset, not added to the joint's local position.
+- `indra/llmath/llquaternion.cpp`: `mayaQ(..., XYZ)` is exactly
+  `xQ * yQ * zQ`.
+
+Source links:
+
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llcharacter/lljoint.cpp
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llmath/xform.cpp
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llappearance/llavatarappearance.cpp
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llmath/llquaternion.cpp
+
+The matrix output is kept in Linden source coordinates. Conversion to a
+particular COLLADA asset's coordinate system and bind-space conventions is
+deliberately not guessed.
+
+## Integrated appearance path
+
+`deform_linden_mesh_appearance_from_skeleton()` now connects the stages:
+
+1. Resolve avatar_lad driver parameters.
+2. Evaluate local skeleton parameter offsets/scales from the immutable base.
+3. Compose Viewer-compatible base-pose joint world matrices.
+4. Apply LLM vertex Morphs to fresh mesh positions.
+5. Run COLLADA linear blend skinning with the current joint matrices.
+
+The integrated path is covered by a synthetic end-to-end test. The pinned
+Viewer integration workflow also downloads the official head LLM, skeleton,
+avatar_lad and Ruth2 v4 DAE fixtures. Passing those tests verifies parsing and
+the covered integration contracts; it is not a claim that an uploaded mesh has
+been visually accepted by Second Life.
