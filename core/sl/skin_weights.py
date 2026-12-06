@@ -15,15 +15,16 @@ def build_linden_expanded_joint_pairs(
     viewer's expanded list convention. Non-selected intermediary bones are
     skipped while finding the nearest selected ancestor.
     """
-    selected_order = tuple(skin_joint_names)
-    selected = set(selected_order)
-    if len(selected) != len(selected_order):
+    supplied_order = tuple(skin_joint_names)
+    selected = set(supplied_order)
+    if len(selected) != len(supplied_order):
         raise ValueError("Skin joint names contain duplicates")
     bones = {bone.name: bone for bone in skeleton.bones}
     missing = selected - set(bones)
     if missing:
         raise ValueError("Skin joints missing from Linden skeleton: " + ", ".join(sorted(missing)))
 
+    selected_order = tuple(bone.name for bone in skeleton.bones if bone.name in selected)
     children: dict[str, list[str]] = {name: [] for name in selected_order}
     roots: list[str] = []
     for name in selected_order:
