@@ -34,6 +34,10 @@ def _float_attr(element: ET.Element, name: str, default: float) -> float:
 class LindenDrivenParameter:
     parameter_id: int
     parameter_name: str | None = None
+    min1: float | None = None
+    max1: float | None = None
+    max2: float | None = None
+    min2: float | None = None
 
 
 @dataclass(frozen=True)
@@ -129,21 +133,6 @@ def _parse_parameter(element: ET.Element, mesh_file: str | None) -> LindenVisual
                 _vector3(volume.get("pos"), context=f"{raw_name}.volume_morph.pos"),
             ))
 
-    driven = []
-    if driver_node is not None:
-        for item in driver_node.findall("driven"):
-            raw_driven_id = item.get("id")
-            if raw_driven_id is None:
-                raise ValueError(f"Driver parameter {raw_name!r} has a driven entry without id")
-            try:
-                driven.append(LindenDrivenParameter(int(raw_driven_id), item.get("name")))
-            except ValueError as exc:
-                raise ValueError(f"Driver parameter {raw_name!r} has invalid driven id") from exc
-
-    skeleton_bones = tuple(
-        bone.get("name", "") for bone in skeleton_node.findall("bone")
-    ) if skeleton_node is not None else ()
-
     minimum = _float_attr(element, "value_min", 0.0)
     maximum = _float_attr(element, "value_max", 1.0)
     default = _float_attr(element, "value_default", 0.0)
@@ -151,6 +140,30 @@ def _parse_parameter(element: ET.Element, mesh_file: str | None) -> LindenVisual
         raise ValueError(f"Parameter {raw_name!r} minimum exceeds maximum")
     if element.get("value_default") is not None and not minimum <= default <= maximum:
         raise ValueError(f"Parameter {raw_name!r} explicit default is outside its range")
+
+    driven = []
+    if driver_node is not None:
+        for item in driver_node.findall("driven"):
+            raw_driven_id = item.get("id")
+            if raw_driven_id is None:
+                raise ValueError(f"Driver parameter {raw_name!r} has a driven entry without id")
+            try:
+                driven_id = int(raw_driven_id)
+                max1 = _float_attr(item, "max1", maximum)
+                driven.append(LindenDrivenParameter(
+                    driven_id,
+                    item.get("name"),
+                    _float_attr(item, "min1", minimum),
+                    max1,
+                    _float_attr(item, "max2", max1),
+                    _float_attr(item, "min2", max1),
+                ))
+            except ValueError as exc:
+                raise ValueError(f"Driver parameter {raw_name!r} has invalid driven mapping") from exc
+
+    skeleton_bones = tuple(
+        bone.get("name", "") for bone in skeleton_node.findall("bone")
+    ) if skeleton_node is not None else ()
 
     return LindenVisualParameter(
         parameter_id=parameter_id,
