@@ -20,7 +20,7 @@ def test_import_scene_keeps_each_geometry_and_matching_controller(tmp_path):
     scene = import_dae_scene(path)
     assert len(scene) == 2
     assert scene.metadata["geometry_count"] == 2
-    assert scene["geometry"].skin is not None
+    assert scene["head"].skin is not None
     assert scene["geometry"].skeleton.joint_names == ("mRoot", "mHead")
     assert scene["eye-geometry"].skin is None
     assert scene["eye-geometry"].skeleton.joints == []
