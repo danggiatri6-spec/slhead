@@ -251,8 +251,16 @@ def test_official_viewer_native_llm_scene_deforms_all_loaded_weighted_meshes():
         asset.metadata["mesh_file"]: geometry_id
         for geometry_id, asset in scene_assets.items()
     }
+    driven_parameter_ids = {
+        driven.parameter_id
+        for parameter in definition.parameters
+        if parameter.kind == "driver"
+        for driven in parameter.driven_parameters
+    }
     candidate = None
     for binding in resolution.bindings:
+        if binding.parameter_id in driven_parameter_ids:
+            continue
         geometry_id = geometry_by_file.get(binding.mesh_file)
         if geometry_id is None or binding.maximum <= binding.minimum:
             continue
