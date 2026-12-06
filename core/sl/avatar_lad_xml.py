@@ -1,10 +1,4 @@
-"""Reader for Linden Lab avatar_lad.xml visual parameters.
-
-This is a source-faithful metadata parser: it records slider ranges, categories,
-sex/wearable filters, mesh associations, morph declarations, skeleton params,
-and driver links. It does not pretend that a visual parameter has geometry
-until the corresponding .llm morph payload has been decoded.
-"""
+""""Reader for the Linden Lab avatar_lad.xml visual parameters."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 
 XmlSource: TypeAlias = str | bytes | Path
+Vector3: TypeAlias = tuple[float, float, float]
 
 
 def _float_attr(element: ET.Element, name: str, default: float) -> float:
@@ -30,6 +25,21 @@ def _float_attr(element: ET.Element, name: str, default: float) -> float:
     return value
 
 
+def _vector3(raw: str | None, *, context: str) -> Vector3 | None:
+    if raw is None:
+        return None
+    parts = raw.split()
+    if len(parts) != 3:
+        raise ValueError(f"{context} must contain exactly 3 numbers")
+    try:
+        result = tuple(float(part) for part in parts)
+    except ValueError as exc:
+        raise ValueError(f"{context} contains a non-numeric value") from exc
+    if not all(math.isfinite(value) for value in result):
+        raise ValueError(f"{context} contains NaN or infinity")
+    return result  # type: ignore[return-value]
+
+
 @dataclass(frozen=True)
 class LindenDrivenParameter:
     parameter_id: int
@@ -38,6 +48,13 @@ class LindenDrivenParameter:
     max1: float | None = None
     max2: float | None = None
     min2: float | None = None
+
+
+@dataclass(frozen=True)
+class LindenSkeletonBoneDelta:
+    name: str
+    scale: Vector3
+    offset: Vector3 | None = None
 
 
 @dataclass(frozen=True)
@@ -58,10 +75,10 @@ class LindenVisualParameter:
     mesh_file: str | None
     kind: str
     morph_declared: bool
-    volume_morphs: tuple[tuple[str, tuple[float, float, float] | None,
-                               tuple[float, float, float] | None], ...]
+    volume_morphs: tuple[tuple[str, Vector3 | None, Vector3 | None], ...]
     driven_parameters: tuple[LindenDrivenParameter, ...]
     skeleton_bones: tuple[str, ...]
+    skeleton_bone_deltas: tuple[LindenSkeletonBoneDelta, ...]
 
 
 @dataclass(frozen=True)
@@ -79,50 +96,24 @@ class LindenAvatarDefinition:
 
     @property
     def tweakable_shape_parameters(self) -> tuple[LindenVisualParameter, ...]:
-        return tuple(
-            item for item in self.parameters
-            if item.group == 0 and item.wearable == "shape"
-            and item.kind == "morph"
-        )
-
-
-def _vector3(raw: str | None, *, context: str) -> tuple[float, float, float] | None:
-    if raw is None:
-        return None
-    parts = raw.split()
-    if len(parts) != 3:
-        raise ValueError(f"{context} must contain exactly 3 numbers")
-    try:
-        result = tuple(float(part) for part in parts)
-    except ValueError as exc:
-        raise ValueError(f"{context} contains a non-numeric value") from exc
-    if not all(math.isfinite(value) for value in result):
-        raise ValueError(f"{context} contains NaN or infinity")
-    return result  # type: ignore[return-value]
+        return tuple(item for item in self.parameters
+                     if item.group == 0 and item.wearable == "shape" and item.kind == "morph")
 
 
 def _parse_parameter(element: ET.Element, mesh_file: str | None) -> LindenVisualParameter:
-    raw_id = element.get("id")
-    raw_name = element.get("name")
+    raw_id, raw_name = element.get("id"), element.get("name")
     if raw_id is None or raw_name is None:
         raise ValueError("Every avatar_lad <param> must have id and name")
     try:
-        parameter_id = int(raw_id)
-        group = int(element.get("group", "0"))
+        parameter_id, group = int(raw_id), int(element.get("group", "0"))
     except ValueError as exc:
         raise ValueError(f"Parameter {raw_name!r} has invalid integer id/group") from exc
 
     morph_node = element.find("param_morph")
     driver_node = element.find("param_driver")
     skeleton_node = element.find("param_skeleton")
-    if morph_node is not None:
-        kind = "morph"
-    elif driver_node is not None:
-        kind = "driver"
-    elif skeleton_node is not None:
-        kind = "skeleton"
-    else:
-        kind = "other"
+    kind = ("morph" if morph_node is not None else "driver" if driver_node is not None
+            else "skeleton" if skeleton_node is not None else "other")
 
     volume_morphs = []
     if morph_node is not None:
@@ -133,8 +124,7 @@ def _parse_parameter(element: ET.Element, mesh_file: str | None) -> LindenVisual
                 _vector3(volume.get("pos"), context=f"{raw_name}.volume_morph.pos"),
             ))
 
-    minimum = _float_attr(element, "value_min", 0.0)
-    maximum = _float_attr(element, "value_max", 1.0)
+    minimum, maximum = _float_attr(element, "value_min", 0.0), _float_attr(element, "value_max", 1.0)
     default = _float_attr(element, "value_default", 0.0)
     if minimum > maximum:
         raise ValueError(f"Parameter {raw_name!r} minimum exceeds maximum")
@@ -151,45 +141,38 @@ def _parse_parameter(element: ET.Element, mesh_file: str | None) -> LindenVisual
                 driven_id = int(raw_driven_id)
                 max1 = _float_attr(item, "max1", maximum)
                 driven.append(LindenDrivenParameter(
-                    driven_id,
-                    item.get("name"),
-                    _float_attr(item, "min1", minimum),
-                    max1,
-                    _float_attr(item, "max2", max1),
-                    _float_attr(item, "min2", max1),
-                ))
+                    driven_id, item.get("name"),
+                    _float_attr(item, "min1", minimum), max1,
+                    _float_attr(item, "max2", max1), _float_attr(item, "min2", max1)))
             except ValueError as exc:
                 raise ValueError(f"Driver parameter {raw_name!r} has invalid driven mapping") from exc
 
-    skeleton_bones = tuple(
-        bone.get("name", "") for bone in skeleton_node.findall("bone")
-    ) if skeleton_node is not None else ()
+    bone_deltas = []
+    if skeleton_node is not None:
+        for bone in skeleton_node.findall("bone"):
+            name = bone.get("name")
+            if not name:
+                raise ValueError(f"Skeleton parameter {raw_name!r} has a bone without name")
+            scale = _vector3(bone.get("scale"), context=f"{raw_name}.{name}.scale")
+            if scale is None:
+                raise ValueError(f"Skeleton parameter {raw_name!r} bone {name!r} has no scale")
+            offset = _vector3(bone.get("offset"), context=f"{raw_name}.{name}.offset")
+            bone_deltas.append(LindenSkeletonBoneDelta(name, scale, offset))
 
     return LindenVisualParameter(
-        parameter_id=parameter_id,
-        name=raw_name,
-        label=element.get("label", raw_name),
-        group=group,
-        minimum=minimum,
-        maximum=maximum,
-        default=default,
-        sex=element.get("sex", "both"),
-        wearable=element.get("wearable", ""),
+        parameter_id=parameter_id, name=raw_name, label=element.get("label", raw_name),
+        group=group, minimum=minimum, maximum=maximum, default=default,
+        sex=element.get("sex", "both"), wearable=element.get("wearable", ""),
         edit_group=element.get("edit_group", ""),
         edit_group_order=_float_attr(element, "edit_group_order", 0.0),
-        label_min=element.get("label_min", "Less"),
-        label_max=element.get("label_max", "More"),
-        mesh_file=mesh_file,
-        kind=kind,
-        morph_declared=morph_node is not None,
-        volume_morphs=tuple(volume_morphs),
-        driven_parameters=tuple(driven),
-        skeleton_bones=skeleton_bones,
-    )
+        label_min=element.get("label_min", "Less"), label_max=element.get("label_max", "More"),
+        mesh_file=mesh_file, kind=kind, morph_declared=morph_node is not None,
+        volume_morphs=tuple(volume_morphs), driven_parameters=tuple(driven),
+        skeleton_bones=tuple(item.name for item in bone_deltas),
+        skeleton_bone_deltas=tuple(bone_deltas))
 
 
 def parse_linden_avatar_lad(source: XmlSource) -> LindenAvatarDefinition:
-    """Parse XML text/bytes or a file path; preserve repeated IDs across contexts."""
     if isinstance(source, Path):
         root = ET.parse(source).getroot()
     elif isinstance(source, bytes):
@@ -198,28 +181,18 @@ def parse_linden_avatar_lad(source: XmlSource) -> LindenAvatarDefinition:
         root = ET.fromstring(source)
     else:
         root = ET.parse(source).getroot()
-
     if root.tag != "linden_avatar":
         raise ValueError(f"Expected <linden_avatar>, got <{root.tag}>")
 
     parameters: list[LindenVisualParameter] = []
     skeleton = root.find("skeleton")
     if skeleton is not None:
-        for parameter in skeleton.findall("param"):
-            parameters.append(_parse_parameter(parameter, None))
-
+        parameters.extend(_parse_parameter(p, None) for p in skeleton.findall("param"))
     for mesh in root.findall("mesh"):
-        mesh_file = mesh.get("file_name")
-        for parameter in mesh.findall("param"):
-            parameters.append(_parse_parameter(parameter, mesh_file))
-
+        parameters.extend(_parse_parameter(p, mesh.get("file_name")) for p in mesh.findall("param"))
     drivers = root.find("driver_parameters")
     if drivers is not None:
-        for parameter in drivers.findall("param"):
-            parameters.append(_parse_parameter(parameter, None))
-
-    return LindenAvatarDefinition(
-        version=root.get("version", ""),
-        wearable_definition_version=root.get("wearable_definition_version", ""),
-        parameters=tuple(parameters),
-    )
+        parameters.extend(_parse_parameter(p, None) for p in drivers.findall("param"))
+    return LindenAvatarDefinition(root.get("version", ""),
+                                  root.get("wearable_definition_version", ""),
+                                  tuple(parameters))
