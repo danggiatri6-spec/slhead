@@ -315,8 +315,17 @@ def deform_linden_scene_appearance(
 
     # Resolve all direct vertex Morphs once. Meshes without visual-parameter
     # bindings retain their undeformed base positions but are still skinned.
+    assets_by_file: dict[str, MeshAsset] = {}
+    geometry_by_file: dict[str, str] = {}
+    for geometry_id, asset in scene.meshes.items():
+        mesh_file = str(asset.metadata.get("mesh_file", asset.name))
+        if mesh_file in assets_by_file:
+            raise ValueError(f"Multiple scene meshes map to avatar mesh file {mesh_file!r}")
+        assets_by_file[mesh_file] = asset
+        geometry_by_file[mesh_file] = geometry_id
+
     morphed_by_file = apply_linden_appearance_morphs(
-        definition, llm_meshes, scene.meshes, values, sex=sex,
+        definition, llm_meshes, assets_by_file, values, sex=sex,
     )
     results: dict[str, np.ndarray] = {}
     for geometry_id, asset in scene.meshes.items():
