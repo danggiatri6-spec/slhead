@@ -12,6 +12,7 @@ from core.sl.morph_binding import (
 )
 from core.sl.skeleton_xml import parse_linden_skeleton
 from core.sl.skin_weights import build_linden_expanded_joint_pairs
+from core.sl.driver import evaluate_linden_driver
 
 
 def _official_assets():
@@ -74,3 +75,19 @@ def test_official_head_slider_value_deforms_real_head_vertices():
     assert neutral.shape == raised.shape == asset.positions.shape
     assert not np.allclose(neutral, raised)
     np.testing.assert_array_equal(asset.positions, head.positions)
+
+
+
+def test_official_wide_nose_driver_resolves_real_morph_and_skeleton_parameters():
+    definition, _head, _skeleton = _official_assets()
+    driver = next(
+        parameter for parameter in definition.parameters
+        if parameter.name == "Wide_Nose" and parameter.kind == "driver"
+    )
+    driven = evaluate_linden_driver(definition, driver, 0.5)
+    by_id = {item.target.parameter_id: item for item in driven}
+    assert {20517, 30517}.issubset(by_id)
+    assert by_id[20517].target.kind == "morph"
+    assert by_id[30517].target.kind == "skeleton"
+    assert by_id[20517].value == pytest.approx(0.5)
+    assert by_id[30517].value == pytest.approx(0.5)
