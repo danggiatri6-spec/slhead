@@ -27,12 +27,12 @@ def test_viewer_palette_inserts_base_ancestor_and_reuses_adjacent_parent():
         ("chest", None),
         ("head", "head"),
     ]
-    # Extended helper/head pivots are excluded; the cumulative base pivot is
-    # root + chest for every entry in this branch.
-    for item in palette:
+    # Extended helper/head pivots are excluded from the cumulative base pivot.
+    expected_z = [0.0, 0.8, 1.1, 0.8, 1.5]
+    for item, expected in zip(palette, expected_z):
         matrix = np.asarray(item.matrix_column_major).reshape(4, 4).T
         assert np.isfinite(matrix).all()
-        np.testing.assert_allclose(matrix[:3, 3], [0.0, 0.0, 0.0])
+        np.testing.assert_allclose(matrix[:3, 3], [0.0, 0.0, expected])
 
 
 def test_viewer_palette_reinserts_ancestor_after_switching_extended_branch():
