@@ -28,6 +28,22 @@ class LindenMorphBinding:
 
 
 @dataclass(frozen=True)
+def _normalize_llm_meshes(meshes: Mapping[str, LlmMesh]) -> dict[str, LlmMesh]:
+    """Normalize LLM lookup keys without silently accepting basename collisions."""
+    result: dict[str, LlmMesh] = {}
+    original_keys: dict[str, str] = {}
+    for key, mesh in meshes.items():
+        filename = PurePosixPath(str(key).replace("\\", "/")).name
+        previous = original_keys.get(filename)
+        if previous is not None:
+            raise ValueError(
+                f"LLM mesh keys {previous!r} and {key!r} both resolve to {filename!r}"
+            )
+        original_keys[filename] = str(key)
+        result[filename] = mesh
+    return result
+
+
 class LindenMorphResolution:
     bindings: tuple[LindenMorphBinding, ...]
     missing_meshes: tuple[tuple[str, str], ...]
@@ -53,10 +69,7 @@ def resolve_linden_morph_bindings(
     This is intentional: silently binding a parameter to a different mesh can
     deform the wrong part of the avatar.
     """
-    normalized_meshes = {
-        PurePosixPath(key.replace("\\", "/")).name: mesh
-        for key, mesh in meshes.items()
-    }
+    normalized_meshes = _normalize_llm_meshes(meshes)
     bindings: list[LindenMorphBinding] = []
     missing_meshes: list[tuple[str, str]] = []
     missing_morphs: list[tuple[str, str]] = []
@@ -396,10 +409,7 @@ def deform_linden_scene_appearance_from_skeleton(
         )
         raise ValueError(f"Missing LLM Morph records required by avatar_lad: {details}")
 
-    normalized_llm_meshes = {
-        PurePosixPath(key.replace("\\", "/")).name: mesh
-        for key, mesh in llm_meshes.items()
-    }
+    normalized_llm_meshes = _normalize_llm_meshes(llm_meshes)
     results: dict[str, np.ndarray] = {}
     seen_files: set[str] = set()
     for geometry_id, asset in scene.meshes.items():
@@ -455,10 +465,7 @@ def deform_linden_scene_llm_appearance(
 
     if not isinstance(scene, MeshScene) or not scene.meshes:
         raise TypeError("scene must be a non-empty MeshScene")
-    normalized_llm_meshes = {
-        PurePosixPath(key.replace("\\", "/")).name: mesh
-        for key, mesh in llm_meshes.items()
-    }
+    normalized_llm_meshes = _normalize_llm_meshes(llm_meshes)
     results: dict[str, np.ndarray] = {}
     seen_files: set[str] = set()
     for geometry_id, asset in scene.meshes.items():
