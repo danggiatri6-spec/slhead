@@ -40,6 +40,10 @@ python -m pip install -e ".[dev]"
 pytest
 ```
 
+## Blender engine migration research
+
+SLHead does not embed Blender or require Blender at runtime. We have audited Blender's Shape Key, armature deformation, mesh validation, Laplacian smoothing, matrix math and BMesh source areas. The implementation plan and licensing notes are in [BLENDER_ENGINE_PORT_AUDIT.md](docs/BLENDER_ENGINE_PORT_AUDIT.md). The first standalone topology utilities are in `core/asset/topology.py` and provide adjacency, edge-face incidence, boundary/non-manifold detection and Morph-delta smoothing.
+
 ## Avastar migration research
 
 The public `jackmeeple/avastar` source repository declares GPL-3.0 for its Python add-on. Its `lib/LICENSE.txt` separately identifies the bundled Second Life Viewer artwork/data as CC BY-SA 3.0. Do not treat the entire repository as one license, and do not copy Avastar `.blend`, `.llm`, XML or artwork assets into this project without preserving the applicable attribution/share-alike terms. Our first independent port is a clean-room format reader for Linden `avatar_skeleton.xml`; Avastar's `data.py`, `shape.py`, `rig.py` and `mesh.py` remain research references, not runtime dependencies. See [AVASTAR_PORTING_AUDIT.md](docs/AVASTAR_PORTING_AUDIT.md).
