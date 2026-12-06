@@ -96,6 +96,7 @@ def apply_linden_morph_parameters(
     values: Mapping[int | str, float],
     *,
     mesh_file: str,
+    sex: str = "both",
 ) -> np.ndarray:
     """Evaluate direct Linden visual parameters against one mesh's real Morphs.
 
@@ -113,6 +114,8 @@ def apply_linden_morph_parameters(
         if not math.isfinite(amount):
             raise ValueError(f"Visual parameter {binding.parameter_name!r} is not finite")
         amount = min(binding.maximum, max(binding.minimum, amount))
+        if sex != "both" and binding.sex not in ("both", sex):
+            amount = binding.default
         if binding.morph_name not in asset.morphs:
             raise KeyError(
                 f"Mesh {mesh_file!r} has no Morph {binding.morph_name!r} "
@@ -120,3 +123,41 @@ def apply_linden_morph_parameters(
             )
         morph_weights[binding.morph_name] = amount
     return asset.apply_morphs(morph_weights)
+
+
+
+def apply_linden_appearance_morphs(
+    definition: LindenAvatarDefinition,
+    llm_meshes: Mapping[str, LlmMesh],
+    assets: Mapping[str, MeshAsset],
+    values: Mapping[int | str, float],
+    *,
+    sex: str = "both",
+) -> dict[str, np.ndarray]:
+    """Apply all resolved Linden vertex Morphs to matching MeshAssets.
+
+    Driver outputs are resolved first. Meshes are matched by avatar_lad file
+    basename; the function returns fresh deformed position arrays and never
+    mutates source MeshAsset positions, topology, UVs, or rig data.
+    """
+    from .appearance_distortion import resolve_linden_effective_parameter_values
+
+    resolution = resolve_linden_morph_bindings(definition, llm_meshes)
+    if resolution.missing_meshes:
+        details = ", ".join(f"{parameter}->{mesh}" for parameter, mesh in resolution.missing_meshes)
+        raise ValueError(f"Missing LLM meshes required by avatar_lad: {details}")
+    if resolution.missing_morphs:
+        details = ", ".join(f"{mesh}:{morph}" for mesh, morph in resolution.missing_morphs)
+        raise ValueError(f"Missing LLM Morph records required by avatar_lad: {details}")
+
+    effective = resolve_linden_effective_parameter_values(definition, values)
+    bindings_by_mesh = resolution.by_mesh
+    results: dict[str, np.ndarray] = {}
+    for mesh_file, bindings in bindings_by_mesh.items():
+        asset = assets.get(mesh_file)
+        if asset is None:
+            raise ValueError(f"No MeshAsset supplied for avatar mesh {mesh_file!r}")
+        results[mesh_file] = apply_linden_morph_parameters(
+            asset, bindings, effective, mesh_file=mesh_file, sex=sex,
+        )
+    return results
