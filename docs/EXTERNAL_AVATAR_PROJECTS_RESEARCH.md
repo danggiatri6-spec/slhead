@@ -238,3 +238,6 @@ VATs source is LGPL-2.1-only. We are using its implementation as a technical ref
 ## Current SLHead validation scope
 
 The latest tests exercise real pinned Viewer head/skeleton/appearance assets, Ruth2 v4 DAE import, sparse Linden Morph decoding, driver evaluation, skeleton transforms, collision-volume inheritance, volume morphs, and SL uploader preflight limits. A previous CI run exposed a stale expected-value assertion for a 0.5-weight volume morph; the expected result is now corrected to the Viewer differential-weight calculation (base volume scale + inherited parent deformation + 0.5 × volume-morph delta). A fresh CI run is required to confirm the corrected branch state.
+
+
+Mesh-context handling is also explicit in the unified evaluator: volume morph entries are filtered by the selected .llm mesh file, so repeated avatar_lad parameter IDs on head/eyelash or other mesh contexts cannot accidentally stack unrelated volume deltas.
