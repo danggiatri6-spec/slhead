@@ -175,7 +175,8 @@ def parse_llm(source: LlmSource, *, is_lod: bool = False) -> LlmMesh:
     """
     data = _source_bytes(source)
     reader = _Reader(data)
-    if reader.read(24, "magic") != MAGIC.ljust(24, b" "):
+    header = reader.read(24, "magic")
+    if header.rstrip(bytes((0, 32))) != MAGIC:
         raise LlmFormatError("Invalid LLM magic/version header")
 
     has_weights = bool(reader.u8("hasWeights"))
