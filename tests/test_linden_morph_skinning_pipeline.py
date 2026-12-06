@@ -146,3 +146,63 @@ def test_scene_appearance_from_skeleton_evaluates_mesh_specific_morphs():
     np.testing.assert_allclose(head.positions, base)
     np.testing.assert_allclose(lashes.positions, base)
 
+
+
+def test_native_llm_scene_uses_viewer_packed_weights_for_each_mesh():
+    from core.asset.scene import MeshScene
+    from core.sl.morph_binding import deform_linden_scene_llm_appearance
+    from core.sl.skeleton_xml import parse_linden_skeleton
+
+    definition = parse_linden_avatar_lad("""<linden_avatar>
+      <mesh file_name="avatar_head.llm">
+        <param id="10" name="Smile" value_min="0" value_max="1" value_default="0">
+          <param_morph/>
+        </param>
+      </mesh>
+      <mesh file_name="avatar_eyelashes.llm">
+        <param id="11" name="Blink" value_min="0" value_max="1" value_default="0">
+          <param_morph/>
+        </param>
+      </mesh>
+      <mesh file_name="avatar_upper.llm">
+        <param id="12" name="Shoulder_Width" value_min="0" value_max="1" value_default="0">
+          <param_morph/>
+        </param>
+      </mesh>
+    </linden_avatar>""")
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="2">
+      <bone name="mRoot" pos="0 0 0" support="base">
+        <bone name="mHead" pos="0 0 0" pivot="0 0 0" support="base"/>
+      </bone>
+    </linden_skeleton>""")
+    base = np.asarray([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]])
+
+    def make_asset(name, filename, morph, delta):
+        return MeshAsset(
+            name=name, positions=base.copy(), faces=np.asarray([[0, 1, 2]]),
+            morphs={morph: MorphTarget(morph, np.tile(delta, (3, 1)))},
+            metadata={"mesh_file": f"avatar/meshes/{filename}"},
+        )
+
+    head = make_asset("head", "avatar_head.llm", "Smile", [0., 0., .2])
+    lashes = make_asset("lashes", "avatar_eyelashes.llm", "Blink", [0., .1, 0.])
+    scene = MeshScene({"head": head, "lashes": lashes})
+    llm_meshes = {
+        "avatar_head.llm": SimpleNamespace(
+            morphs=[SimpleNamespace(name="Smile")], packed_weights=np.ones(3),
+            has_weights=True, skin_joints=("mHead",),
+        ),
+        "avatar_eyelashes.llm": SimpleNamespace(
+            morphs=[SimpleNamespace(name="Blink")], packed_weights=np.ones(3),
+            has_weights=True, skin_joints=("mHead",),
+        ),
+    }
+
+    result = deform_linden_scene_llm_appearance(
+        definition, skeleton, llm_meshes, scene,
+        {"Smile": .5, "Blink": 1.0},
+    )
+    np.testing.assert_allclose(result["head"], base + [0., 0., .1])
+    np.testing.assert_allclose(result["lashes"], base + [0., .1, 0.])
+    np.testing.assert_allclose(head.positions, base)
+    np.testing.assert_allclose(lashes.positions, base)
