@@ -133,7 +133,14 @@ def resolve_linden_effective_parameter_values(
         if driver.kind != "driver":
             continue
         driver_value = _parameter_weight(driver, values)
-        for driven in evaluate_linden_driver(definition, driver, driver_value):
+        # Official avatar_lad drivers may reference optional parameters that
+        # are not present in this loaded definition (for example wearable-only
+        # targets). The Viewer can only drive parameters that were registered;
+        # preserve strict validation in the public driver evaluator, but skip
+        # unavailable targets while resolving the active definition.
+        for driven in evaluate_linden_driver(
+            definition, driver, driver_value, ignore_missing_targets=True,
+        ):
             effective[driven.target.parameter_id] = driven.value
             effective[driven.target.name] = driven.value
     return effective
