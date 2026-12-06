@@ -14,5 +14,5 @@
     <joints><input semantic="JOINT" source="#joint-names"/><input semantic="INV_BIND_MATRIX" source="#inverse-bind"/></joints>
     <vertex_weights count="3"><input semantic="JOINT" source="#joint-names" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1 2 1</vcount><v>1 0 0 1 1 2 1 0</v></vertex_weights>
   </skin></controller></library_controllers>
-  <library_visual_scenes><visual_scene id="Scene"><node id="mRoot" sid="mRoot" name="mRoot" type="JOINT"><node id="mHead" sid="mHead" name="mHead" type="JOINT"/></node></visual_scene></library_visual_scenes>
+  <library_visual_scenes><visual_scene id="Scene"><node id="mRoot" sid="mRoot" name="mRoot" type="JOINT"><matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix><node id="mHead" sid="mHead" name="mHead" type="JOINT"><matrix>1 0 0 0 0 1 0 0 0 0 1 0 0.125 0.25 0.5 1</matrix></node></node></visual_scene></library_visual_scenes>
 </COLLADA>
