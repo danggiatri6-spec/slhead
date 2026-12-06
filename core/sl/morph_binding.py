@@ -338,3 +338,66 @@ def deform_linden_scene_appearance(
         )
     return results
 
+def deform_linden_scene_appearance_from_skeleton(
+    definition: LindenAvatarDefinition,
+    skeleton,
+    llm_meshes: Mapping[str, LlmMesh],
+    scene,
+    values: Mapping[int | str, float],
+    *,
+    sex: str = "both",
+) -> dict[str, np.ndarray]:
+    """Evaluate each scene mesh's complete Linden appearance state and skin it.
+
+    Unlike the low-level scene function, this entry point computes the
+    mesh-specific skeleton/collision-volume distortion state from avatar_lad.
+    It then applies that mesh's real vertex Morphs and COLLADA skin matrices.
+    """
+    from core.asset.scene import MeshScene
+    from core.sl.appearance_engine import evaluate_linden_mesh_appearance
+    from core.skin.skinning import deform_skinned_positions
+
+    if not isinstance(scene, MeshScene):
+        raise TypeError("scene must be a MeshScene")
+    resolution = resolve_linden_morph_bindings(definition, llm_meshes)
+    if resolution.missing_meshes:
+        details = ", ".join(
+            f"{parameter}->{mesh}" for parameter, mesh in resolution.missing_meshes
+        )
+        raise ValueError(f"Missing LLM meshes required by avatar_lad: {details}")
+    if resolution.missing_morphs:
+        details = ", ".join(
+            f"{mesh}:{morph}" for mesh, morph in resolution.missing_morphs
+        )
+        raise ValueError(f"Missing LLM Morph records required by avatar_lad: {details}")
+
+    results: dict[str, np.ndarray] = {}
+    seen_files: set[str] = set()
+    for geometry_id, asset in scene.meshes.items():
+        mesh_file = str(asset.metadata.get("mesh_file", asset.name))
+        if mesh_file in seen_files:
+            raise ValueError(
+                f"Multiple scene meshes map to avatar mesh file {mesh_file!r}"
+            )
+        seen_files.add(mesh_file)
+        llm_mesh = llm_meshes.get(mesh_file)
+        if llm_mesh is None:
+            raise ValueError(f"No decoded LLM supplied for scene mesh {mesh_file!r}")
+        bindings = resolution.by_mesh.get(mesh_file, ())
+        appearance = evaluate_linden_mesh_appearance(
+            definition, asset, bindings, skeleton, values,
+            mesh_file=mesh_file, sex=sex,
+        )
+        if asset.skin is None:
+            raise ValueError(
+                f"Scene mesh {geometry_id!r} ({mesh_file!r}) has no skin weights"
+            )
+        world_matrices = {
+            name: np.asarray(item.world_matrix, dtype=np.float64).T.reshape(-1)
+            for name, item in appearance.joint_world_transforms.items()
+        }
+        results[geometry_id] = deform_skinned_positions(
+            asset, world_matrices, positions=appearance.positions,
+        )
+    return results
+
