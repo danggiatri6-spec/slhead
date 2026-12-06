@@ -49,4 +49,8 @@ def test_unified_mesh_appearance_applies_vertex_morph_skeleton_and_volume():
     assert world_matrix[:3, :3] == pytest.approx(np.diag((1.05, 1.1, 1.15)))
     assert result.distortions.collision_volumes["HEAD"].scale == pytest.approx((2.125, 2.2, 2.3))
     assert result.distortions.collision_volumes["HEAD"].position == pytest.approx((0, 0, 0.51))
+    volume_world = result.collision_volume_world_transforms["HEAD"]
+    assert volume_world.world_position == pytest.approx((0, 0, 1.5865))
+    volume_matrix = np.asarray(volume_world.world_matrix)
+    assert volume_matrix[:3, :3] == pytest.approx(np.diag((2.125, 2.2, 2.3)))
     assert asset.positions[:, 2] == pytest.approx((0, 0, 0))
