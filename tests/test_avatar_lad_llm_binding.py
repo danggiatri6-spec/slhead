@@ -11,6 +11,7 @@ from core.sl.morph_binding import (
     resolve_linden_morph_bindings,
 )
 from core.sl.skeleton_xml import parse_linden_skeleton
+from core.sl.skin_weights import build_linden_expanded_joint_pairs
 
 
 def _official_assets():
@@ -49,9 +50,7 @@ def test_official_head_weights_decode_from_skeleton_and_build_asset():
 
     asset = head.to_mesh_asset(
         "official head",
-        expanded_joint_pairs=__import__(
-            "core.sl.skin_weights", fromlist=["build_linden_expanded_joint_pairs"]
-        ).build_linden_expanded_joint_pairs(skeleton, head.skin_joints),
+        expanded_joint_pairs=build_linden_expanded_joint_pairs(skeleton, head.skin_joints),
     )
     assert asset.skin is not None
     assert asset.skin.validate(len(asset.positions)) == []
@@ -62,9 +61,7 @@ def test_official_head_slider_value_deforms_real_head_vertices():
     resolution = resolve_linden_morph_bindings(
         definition, {"avatar_head.llm": head}
     )
-    pairs = __import__(
-        "core.sl.skin_weights", fromlist=["build_linden_expanded_joint_pairs"]
-    ).build_linden_expanded_joint_pairs(skeleton, head.skin_joints)
+    pairs = build_linden_expanded_joint_pairs(skeleton, head.skin_joints)
     asset = head.to_mesh_asset("official head", expanded_joint_pairs=pairs)
     bindings = resolution.by_mesh["avatar_head.llm"]
 
