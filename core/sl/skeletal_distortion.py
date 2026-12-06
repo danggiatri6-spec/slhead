@@ -34,6 +34,10 @@ class LindenSkeletonEvaluation:
     joints: dict[str, LindenJointTransform]
     collision_volumes: dict[str, LindenCollisionVolumeTransform]
 
+    def __getitem__(self, joint_name: str) -> LindenJointTransform:
+        """Backward-compatible shorthand for accessing a joint result by name."""
+        return self.joints[joint_name]
+
 
 def _effective_weight(parameter, values: Mapping[int | str, float], sex: str) -> float:
     raw = values.get(parameter.parameter_id, values.get(parameter.name, parameter.default))
