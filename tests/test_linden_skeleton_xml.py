@@ -1,4 +1,4 @@
-from core.sl.skeleton_xml import parse_linden_skeleton
+from core.sl.skeleton_xml import LindenBone, LindenSkeletonDefinition, parse_linden_skeleton
 
 
 def test_parse_nested_linden_bones_and_preserve_source_values():
@@ -55,3 +55,16 @@ def test_reject_declared_count_mismatch():
         assert "declared bone count 2 != parsed 1" in str(exc)
     else:
         raise AssertionError("count mismatch should fail")
+
+
+def test_manual_skeleton_definition_rejects_parent_cycles():
+    bone_a = LindenBone("a", "b", (0, 0, 0), (0, 0, 0), (0, 0, 0),
+                        (0, 0, 0), (1, 1, 1))
+    bone_b = LindenBone("b", "a", (0, 0, 0), (0, 0, 0), (0, 0, 0),
+                        (0, 0, 0), (1, 1, 1))
+    skeleton = LindenSkeletonDefinition(
+        version="test", declared_bone_count=2,
+        declared_collision_volume_count=0, bones=(bone_a, bone_b),
+        collision_volume_names=(),
+    )
+    assert any("cycle" in error for error in skeleton.validate())
