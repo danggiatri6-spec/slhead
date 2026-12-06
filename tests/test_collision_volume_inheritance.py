@@ -68,3 +68,27 @@ def test_unified_appearance_pass_can_include_skeleton_collision_volumes():
         appearance, {31: 0.5}, skeleton=skeleton,
     )
     assert result.collision_volumes["HEAD"].scale == pytest.approx((1.05, 1.05, 1.05))
+
+
+def test_unified_volume_morph_evaluation_respects_mesh_context():
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="1" num_collision_volumes="1">
+      <bone name="mHead" pos="0 0 0">
+        <collision_volume name="HEAD" pos="0 0 0" scale="1 1 1"/>
+      </bone>
+    </linden_skeleton>""")
+    appearance = parse_linden_avatar_lad("""<linden_avatar>
+      <mesh file_name="avatar_head.llm">
+        <param id="187" name="Head_Volume" value_min="0" value_max="1">
+          <param_morph><volume_morph name="HEAD" scale="0.1 0 0"/></param_morph>
+        </param>
+      </mesh>
+      <mesh file_name="avatar_eyelash.llm">
+        <param id="187" name="Head_Volume" value_min="0" value_max="1">
+          <param_morph><volume_morph name="HEAD" scale="0.8 0 0"/></param_morph>
+        </param>
+      </mesh>
+    </linden_avatar>""")
+    result = evaluate_linden_appearance_distortions(
+        appearance, {187: 1.0}, skeleton=skeleton, mesh_file="avatar_head.llm",
+    )
+    assert result.collision_volumes["HEAD"].scale == pytest.approx((1.1, 1, 1))
