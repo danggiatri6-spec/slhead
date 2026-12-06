@@ -1,0 +1,93 @@
+"""Canonical in-memory asset model shared by desktop and cloud runtimes."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Mapping
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Joint:
+    name: str
+    parent: str | None = None
+    inverse_bind_matrix: tuple[float, ...] | None = None
+
+
+@dataclass
+class Skeleton:
+    joints: list[Joint] = field(default_factory=list)
+
+    @property
+    def joint_names(self) -> tuple[str, ...]:
+        return tuple(j.name for j in self.joints)
+
+
+@dataclass
+class SkinWeights:
+    joint_names: tuple[str, ...]
+    vertex_influences: list[list[tuple[int, float]]]
+
+    def validate(self, vertex_count: int, tolerance: float = 1e-4) -> list[str]:
+        errors: list[str] = []
+        if len(self.vertex_influences) != vertex_count:
+            errors.append(f"skin influence rows {len(self.vertex_influences)} != vertices {vertex_count}")
+        for vertex, influences in enumerate(self.vertex_influences):
+            if not influences:
+                continue
+            if any(index < 0 or index >= len(self.joint_names) for index, _ in influences):
+                errors.append(f"vertex {vertex}: joint index out of range")
+            if any(weight < -tolerance for _, weight in influences):
+                errors.append(f"vertex {vertex}: negative skin weight")
+            total = sum(weight for _, weight in influences)
+            if abs(total - 1.0) > tolerance:
+                errors.append(f"vertex {vertex}: weights sum to {total:.6g}, expected 1")
+        return errors
+
+
+@dataclass
+class MorphTarget:
+    name: str
+    deltas: np.ndarray
+
+    def __post_init__(self) -> None:
+        self.deltas = np.asarray(self.deltas, dtype=np.float64)
+        if self.deltas.ndim != 2 or self.deltas.shape[1] != 3:
+            raise ValueError("Morph deltas must have shape (vertex_count, 3)")
+
+
+@dataclass
+class MeshAsset:
+    name: str
+    positions: np.ndarray
+    faces: np.ndarray
+    uvs: np.ndarray | None = None
+    skeleton: Skeleton = field(default_factory=Skeleton)
+    skin: SkinWeights | None = None
+    morphs: Mapping[str, MorphTarget] = field(default_factory=dict)
+    metadata: dict[str, object] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.positions = np.asarray(self.positions, dtype=np.float64)
+        self.faces = np.asarray(self.faces, dtype=np.int64)
+        if self.positions.ndim != 2 or self.positions.shape[1] != 3:
+            raise ValueError("Positions must have shape (vertex_count, 3)")
+        if self.faces.ndim != 2 or self.faces.shape[1] < 3:
+            raise ValueError("Faces must have shape (face_count, vertices_per_face>=3)")
+        if self.uvs is not None:
+            self.uvs = np.asarray(self.uvs, dtype=np.float64)
+            if self.uvs.ndim != 2 or self.uvs.shape[1] != 2:
+                raise ValueError("UVs must have shape (uv_count, 2)")
+        if self.faces.size and (self.faces.min() < 0 or self.faces.max() >= len(self.positions)):
+            raise ValueError("Face index out of range")
+
+    def apply_morphs(self, weights: Mapping[str, float]) -> np.ndarray:
+        """Return deformed positions without mutating topology, UVs, rig or base positions."""
+        result = self.positions.copy()
+        for name, amount in weights.items():
+            if name not in self.morphs:
+                raise KeyError(f"Unknown morph target: {name}")
+            delta = self.morphs[name].deltas
+            if delta.shape != self.positions.shape:
+                raise ValueError(f"Morph {name!r} vertex count/shape mismatch")
+            result += delta * float(amount)
+        return result
