@@ -8,7 +8,7 @@ from core.morph import DEFAULT_SLIDERS, apply_slider_values, get_slider, slider_
 def test_default_slider_catalog_has_thirty_unique_controls():
     keys = [slider.key for slider in DEFAULT_SLIDERS]
     assert len(keys) >= 30
-    assert len(set(keys)) == 30
+    assert len(set(keys)) == len(keys)
     assert all(slider.minimum == 0 and slider.maximum == 100 and slider.default == 50 for slider in DEFAULT_SLIDERS)
 
 
