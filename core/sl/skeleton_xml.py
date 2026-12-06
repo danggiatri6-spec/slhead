@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
 import math
-import math
 import xml.etree.ElementTree as ET
 
 Vector3: TypeAlias = tuple[float, float, float]
@@ -28,8 +27,6 @@ def _vector3(value: str | None, *, field: str, default: Vector3 | None = None) -
     except ValueError as exc:
         raise ValueError(f"{field} contains a non-numeric value") from exc
     if not all(math.isfinite(item) for item in result):
-        raise ValueError(f"{field} contains NaN or infinity")
-    if not all(math.isfinite(value) for value in result):
         raise ValueError(f"{field} contains NaN or infinity")
     return result  # type: ignore[return-value]
 
