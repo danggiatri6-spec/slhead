@@ -23,7 +23,9 @@ from .morph_binding import LindenMorphBinding, apply_linden_morph_parameters
 from .skeleton_xml import LindenSkeletonDefinition
 from .joint_transforms import (
     LindenJointWorldTransform,
+    LindenCollisionVolumeWorldTransform,
     evaluate_linden_joint_world_transforms,
+    evaluate_linden_collision_volume_world_transforms,
 )
 
 
@@ -34,6 +36,7 @@ class LindenMeshAppearanceResult:
     positions: np.ndarray
     distortions: LindenAppearanceDistortions
     joint_world_transforms: dict[str, LindenJointWorldTransform]
+    collision_volume_world_transforms: dict[str, LindenCollisionVolumeWorldTransform]
 
 
 def evaluate_linden_mesh_appearance(
@@ -63,10 +66,14 @@ def evaluate_linden_mesh_appearance(
     joint_world_transforms = evaluate_linden_joint_world_transforms(
         skeleton, distortions.joints,
     )
+    collision_volume_world_transforms = evaluate_linden_collision_volume_world_transforms(
+        skeleton, joint_world_transforms, distortions.collision_volumes,
+    )
     return LindenMeshAppearanceResult(
         mesh_file=mesh_file,
         effective_parameter_values=effective,
         positions=positions,
         distortions=distortions,
         joint_world_transforms=joint_world_transforms,
+        collision_volume_world_transforms=collision_volume_world_transforms,
     )
