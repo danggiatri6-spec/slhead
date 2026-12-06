@@ -44,6 +44,8 @@ class LindenMorphResolution:
 def resolve_linden_morph_bindings(
     definition: LindenAvatarDefinition,
     meshes: Mapping[str, LlmMesh],
+    *,
+    mesh_files: set[str] | frozenset[str] | None = None,
 ) -> LindenMorphResolution:
     """Match avatar_lad <param name> values to same-named .llm Morph records.
 
@@ -58,10 +60,16 @@ def resolve_linden_morph_bindings(
     bindings: list[LindenMorphBinding] = []
     missing_meshes: list[tuple[str, str]] = []
     missing_morphs: list[tuple[str, str]] = []
+    normalized_filter = (
+        {PurePosixPath(name.replace("\\", "/")).name for name in mesh_files}
+        if mesh_files is not None else None
+    )
     for parameter in definition.parameters:
         if parameter.kind != "morph" or not parameter.mesh_file:
             continue
         filename = PurePosixPath(parameter.mesh_file.replace("\\", "/")).name
+        if normalized_filter is not None and filename not in normalized_filter:
+            continue
         mesh = normalized_meshes.get(filename)
         if mesh is None:
             missing_meshes.append((parameter.name, filename))
@@ -133,6 +141,7 @@ def apply_linden_appearance_morphs(
     values: Mapping[int | str, float],
     *,
     sex: str = "both",
+    mesh_files: set[str] | frozenset[str] | None = None,
 ) -> dict[str, np.ndarray]:
     """Apply all resolved Linden vertex Morphs to matching MeshAssets.
 
@@ -142,7 +151,9 @@ def apply_linden_appearance_morphs(
     """
     from .appearance_distortion import resolve_linden_effective_parameter_values
 
-    resolution = resolve_linden_morph_bindings(definition, llm_meshes)
+    resolution = resolve_linden_morph_bindings(
+        definition, llm_meshes, mesh_files=mesh_files,
+    )
     if resolution.missing_meshes:
         details = ", ".join(f"{parameter}->{mesh}" for parameter, mesh in resolution.missing_meshes)
         raise ValueError(f"Missing LLM meshes required by avatar_lad: {details}")
@@ -184,6 +195,7 @@ def deform_linden_mesh_appearance(
 
     morphed = apply_linden_appearance_morphs(
         definition, llm_meshes, assets, values, sex=sex,
+        mesh_files={mesh_file},
     )
     asset = assets.get(mesh_file)
     if asset is None:
@@ -324,6 +336,7 @@ def deform_linden_scene_appearance(
 
     morphed_by_file = apply_linden_appearance_morphs(
         definition, llm_meshes, assets_by_file, values, sex=sex,
+        mesh_files=set(assets_by_file),
     )
     results: dict[str, np.ndarray] = {}
     for geometry_id, asset in scene.meshes.items():
@@ -359,7 +372,15 @@ def deform_linden_scene_appearance_from_skeleton(
 
     if not isinstance(scene, MeshScene):
         raise TypeError("scene must be a MeshScene")
-    resolution = resolve_linden_morph_bindings(definition, llm_meshes)
+    scene_mesh_files = {
+        PurePosixPath(
+            str(asset.metadata.get("mesh_file", asset.name)).replace("\\", "/")
+        ).name
+        for asset in scene.meshes.values()
+    }
+    resolution = resolve_linden_morph_bindings(
+        definition, llm_meshes, mesh_files=scene_mesh_files,
+    )
     if resolution.missing_meshes:
         details = ", ".join(
             f"{parameter}->{mesh}" for parameter, mesh in resolution.missing_meshes
