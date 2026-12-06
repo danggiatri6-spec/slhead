@@ -40,3 +40,57 @@ def test_end_to_end_linden_morph_then_collada_skinning():
         [0.0, 0.0, 1.1], [1.0, 0.0, 1.1], [0.0, 1.0, 1.1],
     ])
     np.testing.assert_allclose(asset.positions, base)
+
+def test_scene_appearance_deforms_multiple_meshes_with_mesh_specific_morphs():
+    from core.asset.scene import MeshScene
+    from core.sl.morph_binding import deform_linden_scene_appearance
+
+    definition = parse_linden_avatar_lad("""<linden_avatar>
+      <mesh file_name="avatar_head.llm">
+        <param id="10" name="Smile" value_min="0" value_max="1" value_default="0">
+          <param_morph/>
+        </param>
+      </mesh>
+      <mesh file_name="avatar_eyelashes.llm">
+        <param id="11" name="Blink" value_min="0" value_max="1" value_default="0">
+          <param_morph/>
+        </param>
+      </mesh>
+    </linden_avatar>""")
+
+    base = np.asarray([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    skeleton = Skeleton([
+        Joint("mHead", inverse_bind_matrix=_column_major(np.eye(4))),
+    ])
+
+    def make_asset(name, mesh_file, morph_name, delta):
+        return MeshAsset(
+            name=name, positions=base.copy(), faces=np.asarray([[0, 1, 2]]),
+            skeleton=skeleton,
+            skin=SkinWeights(("mHead",), [[(0, 1.0)] for _ in range(3)]),
+            morphs={morph_name: MorphTarget(
+                morph_name, np.tile(delta, (3, 1)),
+            )},
+            metadata={"mesh_file": mesh_file},
+        )
+
+    head = make_asset("head", "avatar_head.llm", "Smile", [0.0, 0.0, 0.2])
+    lashes = make_asset("eyelashes", "avatar_eyelashes.llm", "Blink", [0.0, 0.1, 0.0])
+    scene = MeshScene({"head-geometry": head, "lashes-geometry": lashes})
+    llm_meshes = {
+        "avatar_head.llm": SimpleNamespace(morphs=[SimpleNamespace(name="Smile")]),
+        "avatar_eyelashes.llm": SimpleNamespace(morphs=[SimpleNamespace(name="Blink")]),
+    }
+    world = np.eye(4)
+    world[2, 3] = 1.0
+
+    result = deform_linden_scene_appearance(
+        definition, llm_meshes, scene, {"Smile": 0.5, "Blink": 1.0},
+        {"mHead": _column_major(world)},
+    )
+
+    np.testing.assert_allclose(result["head-geometry"], base + [0.0, 0.0, 1.1])
+    np.testing.assert_allclose(result["lashes-geometry"], base + [0.0, 0.1, 1.0])
+    np.testing.assert_allclose(head.positions, base)
+    np.testing.assert_allclose(lashes.positions, base)
+
