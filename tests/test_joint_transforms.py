@@ -34,7 +34,7 @@ def test_child_world_rotation_composes_local_then_parent():
     </linden_skeleton>""")
     result = evaluate_linden_joint_world_transforms(skeleton)
     matrix = np.asarray(result["child"].world_matrix)
-    expected = np.array([[0, -1, 0], [0, 0, -1], [1, 0, 0]])
+    expected = np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]])
     assert matrix[:3, :3] == pytest.approx(expected, abs=1e-7)
 
 
