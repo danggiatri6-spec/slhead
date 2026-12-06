@@ -123,7 +123,12 @@ class LlmMesh:
             raise LlmFormatError("Decoded skin weights failed validation: " + "; ".join(errors[:5]))
         return result
 
-    def to_mesh_asset(self, name: str = "Linden Mesh") -> MeshAsset:
+    def to_mesh_asset(
+        self,
+        name: str = "Linden Mesh",
+        *,
+        expanded_joint_pairs: tuple[tuple[str, str | None], ...] | list[tuple[str, str | None]] | None = None,
+    ) -> MeshAsset:
         if self.is_lod or self.positions is None or self.tex_coords is None:
             raise LlmFormatError("Only a base LLM mesh can be converted to MeshAsset")
         deltas: dict[str, MorphTarget] = {}
@@ -139,6 +144,8 @@ class LlmMesh:
             uvs=self.tex_coords.copy(),
             morphs=deltas,
         )
+        if expanded_joint_pairs is not None:
+            asset.skin = self.to_skin_weights(expanded_joint_pairs)
         asset.metadata.update({
             "format": "Linden Binary Mesh 1.0",
             "llm_is_lod": False,
