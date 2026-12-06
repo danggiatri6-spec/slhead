@@ -49,6 +49,10 @@ def _base_skeleton_ancestor(
     bones = {bone.name: bone for bone in skeleton.bones}
     current = bones[joint_name]
     if current.parent is None:
+        if current.support == "base":
+            # A selected base-skeleton root (notably mPelvis) is its own
+            # ancestor; the Viewer has no parent entry to insert before it.
+            return joint_name
         raise ValueError(
             f"Weighted root joint {joint_name!r} has no base-skeleton ancestor"
         )
@@ -85,7 +89,9 @@ def build_linden_viewer_joint_palette(
         if bone.name not in selected:
             continue
         ancestor = _base_skeleton_ancestor(skeleton, bone.name)
-        if render_plan and render_plan[-1][0] == ancestor:
+        if ancestor == bone.name:
+            render_plan.append((bone.name, bone.name, bone.name))
+        elif render_plan and render_plan[-1][0] == ancestor:
             render_plan.append((bone.name, bone.name, bone.name))
         else:
             render_plan.append((ancestor, None, ancestor))
