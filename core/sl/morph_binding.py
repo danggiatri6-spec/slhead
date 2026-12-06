@@ -329,7 +329,9 @@ def deform_linden_scene_appearance(
     # bindings retain their undeformed base positions but are still skinned.
     assets_by_file: dict[str, MeshAsset] = {}
     for geometry_id, asset in scene.meshes.items():
-        mesh_file = str(asset.metadata.get("mesh_file", asset.name))
+        mesh_file = PurePosixPath(
+            str(asset.metadata.get("mesh_file", asset.name)).replace("\\", "/")
+        ).name
         if mesh_file in assets_by_file:
             raise ValueError(f"Multiple scene meshes map to avatar mesh file {mesh_file!r}")
         assets_by_file[mesh_file] = asset
@@ -340,7 +342,9 @@ def deform_linden_scene_appearance(
     )
     results: dict[str, np.ndarray] = {}
     for geometry_id, asset in scene.meshes.items():
-        mesh_file = str(asset.metadata.get("mesh_file", asset.name))
+        mesh_file = PurePosixPath(
+            str(asset.metadata.get("mesh_file", asset.name)).replace("\\", "/")
+        ).name
         positions = morphed_by_file.get(mesh_file, asset.positions)
         if asset.skin is None:
             raise ValueError(
