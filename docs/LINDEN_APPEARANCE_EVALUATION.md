@@ -169,3 +169,10 @@ Additional reference:
 - https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/app_settings/shaders/class1/avatar/avatarSkinV.glsl
 
 Latest CI run for the official-head pivot skinning test: 97 passed.
+
+
+The native `deform_linden_llm_mesh_appearance()` entry point is per-mesh:
+it resolves only the requested mesh's Morph records and does not require
+unrelated avatar_upper/avatar_lower/eye meshes to be loaded for a head-only
+preview. Missing Morph records for the requested mesh remain hard errors.
+A regression test covers this isolated head-preview use case.
