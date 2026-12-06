@@ -154,6 +154,8 @@ def evaluate_linden_joint_world_transforms(
             skin_offset=bone.pivot,
         )
         visiting.remove(name)
+        for child_name in children.get(name, []):
+            visit(child_name)
 
     for root in children.get(None, []):
         visit(root)
