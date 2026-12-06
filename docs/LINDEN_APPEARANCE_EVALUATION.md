@@ -153,3 +153,19 @@ Pinned Viewer references:
 
 - https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llappearance/llavatarjointmesh.cpp
 - https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/llviewerjointmesh.cpp
+
+
+The pinned classic avatar shader `avatarSkinV.glsl` linearly interpolates the
+two adjacent palette matrices using the fractional part of the packed LLM
+weight. For position transforms, that is equivalent to blending the two
+transformed positions with the same two scalar weights decoded by
+`LlmMesh.to_skin_weights()`. The official head integration test now parses
+the real Viewer skeleton and LLM, constructs the expanded weight pairs,
+builds pivot-adjusted matrices for `mNeck`/`mHead`, and deforms the actual
+head vertex array.
+
+Additional reference:
+
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/app_settings/shaders/class1/avatar/avatarSkinV.glsl
+
+Latest CI run for the official-head pivot skinning test: 97 passed.
