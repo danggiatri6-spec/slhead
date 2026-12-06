@@ -1,5 +1,5 @@
 from pathlib import Path
-from core.collada import import_dae
+from core.collada import export_dae, import_dae
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -28,3 +28,22 @@ def test_uv_seam_keeps_distinct_corner_uvs_for_same_position():
     assert asset.face_uv_indices[0, 0] != asset.face_uv_indices[1, 0]
     assert asset.uvs[asset.face_uv_indices[0, 0]].tolist() == [0.0, 0.0]
     assert asset.uvs[asset.face_uv_indices[1, 0]].tolist() == [0.25, 0.25]
+
+
+def test_rigged_dae_export_import_round_trip(tmp_path):
+    original = import_dae(FIXTURES / "minimal_rigged.dae")
+    output = tmp_path / "round-trip.dae"
+    export_dae(original, output)
+    restored = import_dae(output)
+
+    assert restored.positions.tolist() == original.positions.tolist()
+    assert restored.faces.tolist() == original.faces.tolist()
+    assert restored.uvs.tolist() == original.uvs.tolist()
+    assert restored.face_uv_indices.tolist() == original.face_uv_indices.tolist()
+    assert restored.skeleton.joint_names == original.skeleton.joint_names
+    assert [j.parent for j in restored.skeleton.joints] == [j.parent for j in original.skeleton.joints]
+    assert [j.inverse_bind_matrix for j in restored.skeleton.joints] == [
+        j.inverse_bind_matrix for j in original.skeleton.joints
+    ]
+    assert restored.bind_shape_matrix == original.bind_shape_matrix
+    assert restored.skin.vertex_influences == original.skin.vertex_influences
