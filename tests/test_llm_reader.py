@@ -98,7 +98,7 @@ def test_reject_bad_magic_truncation_invalid_faces_and_morph_indices():
         parse_llm(make_base_llm()[:-10])
     invalid_face = bytearray(make_base_llm())
     # Header 24+2+12+1+12+2 + geometry arrays (3*3*4*3 + 3*2*4) then face count
-    face_count_offset = 24 + 2 + 12 + 1 + 12 + 2 + (3*3*4*3) + (3*2*4)
+    face_count_offset = 24 + 2 + 12 + 12 + 1 + 12 + 2 + (3*3*4*3) + (3*2*4)
     invalid_face[face_count_offset + 2:face_count_offset + 8] = struct.pack("<hhh", 0, 1, 9)
     with pytest.raises(LlmFormatError, match="outside the base"):
         parse_llm(bytes(invalid_face))
