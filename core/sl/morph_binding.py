@@ -432,3 +432,49 @@ def deform_linden_scene_appearance_from_skeleton(
         )
     return results
 
+
+
+def deform_linden_scene_llm_appearance(
+    definition: LindenAvatarDefinition,
+    skeleton,
+    llm_meshes: Mapping[str, LlmMesh],
+    scene,
+    values: Mapping[int | str, float],
+    *,
+    sex: str = "both",
+) -> dict[str, np.ndarray]:
+    """Deform a multi-mesh native LLM scene with the actual Viewer skin path.
+
+    Native LLM meshes use packed scalar weights and the Viewer-expanded joint
+    render palette, not COLLADA inverse-bind matrices. Each scene MeshAsset is
+    paired with its decoded LLM by normalized mesh filename; Morphs, skeletal
+    distortions, base pivots and packed-weight interpolation are evaluated
+    independently for every mesh.
+    """
+    from core.asset.scene import MeshScene
+
+    if not isinstance(scene, MeshScene) or not scene.meshes:
+        raise TypeError("scene must be a non-empty MeshScene")
+    normalized_llm_meshes = {
+        PurePosixPath(key.replace("\\", "/")).name: mesh
+        for key, mesh in llm_meshes.items()
+    }
+    results: dict[str, np.ndarray] = {}
+    seen_files: set[str] = set()
+    for geometry_id, asset in scene.meshes.items():
+        mesh_file = PurePosixPath(
+            str(asset.metadata.get("mesh_file", asset.name)).replace("\\", "/")
+        ).name
+        if mesh_file in seen_files:
+            raise ValueError(
+                f"Multiple scene meshes map to avatar mesh file {mesh_file!r}"
+            )
+        seen_files.add(mesh_file)
+        llm_mesh = normalized_llm_meshes.get(mesh_file)
+        if llm_mesh is None:
+            raise ValueError(f"No decoded LLM supplied for scene mesh {mesh_file!r}")
+        results[geometry_id] = deform_linden_llm_mesh_appearance(
+            definition, skeleton, {mesh_file: llm_mesh}, {mesh_file: asset},
+            values, mesh_file=mesh_file, sex=sex,
+        )
+    return results
