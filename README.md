@@ -63,3 +63,8 @@ It is **not bundled** in this repository. The upstream `LICENSE.md` states that 
 3. Skin weights are non-negative and normalized per vertex when present.
 4. Import validation reports unsupported or ambiguous DAE constructs instead of silently claiming lossless support.
 5. Export compatibility must ultimately be tested by uploading to Second Life and inspecting the result in-world.
+
+
+### Linden Binary Mesh reader
+
+The independent core now includes a strict reader for Linden `.llm` base meshes and LOD face data. It reads base geometry, UVs, optional packed weights and joint names, sparse Morph records, and vertex remaps. CI validates the reader against a pinned official Second Life Viewer `avatar_head.llm` asset. Packed skin weights and LOD shared-vertex expansion are deliberately retained as source data until their exact viewer semantics are implemented; see [LLM format audit](docs/LLM_FORMAT_AUDIT.md).
