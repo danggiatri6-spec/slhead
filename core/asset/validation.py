@@ -36,6 +36,17 @@ def validate_asset(asset: MeshAsset) -> ValidationReport:
             report.errors.append(f"Joint {joint.name!r} has missing parent {joint.parent!r}")
         if joint.parent == joint.name:
             report.errors.append(f"Joint {joint.name!r} cannot parent itself")
+    # Parent links must form a forest; detect indirect cycles before exporter recursion.
+    parent_by_name = {joint.name: joint.parent for joint in asset.skeleton.joints}
+    for joint in asset.skeleton.joints:
+        visited: set[str] = set()
+        current = joint.name
+        while current is not None and current in parent_by_name:
+            if current in visited:
+                report.errors.append(f"Skeleton hierarchy contains a cycle involving {current!r}")
+                break
+            visited.add(current)
+            current = parent_by_name[current]
     if asset.skin is None:
         report.warnings.append("Mesh has no skin controller; it is not a rigged mesh")
     else:
