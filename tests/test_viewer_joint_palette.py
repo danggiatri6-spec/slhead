@@ -64,7 +64,9 @@ def test_viewer_palette_uses_base_skeleton_root_as_its_own_ancestor():
     world = evaluate_linden_joint_world_transforms(skeleton)
     palette = build_linden_viewer_joint_palette(skeleton, world, ("mPelvis",))
 
-    assert len(palette) == 1
-    assert palette[0].joint_name == "mPelvis"
-    assert palette[0].skin_joint_name == "mPelvis"
-    assert palette[0].pivot_source_joint == "mPelvis"
+    assert len(palette) == 2
+    assert palette[0].joint_name == "__avatar_root__"
+    assert palette[0].skin_joint_name is None
+    assert palette[1].joint_name == "mPelvis"
+    assert palette[1].skin_joint_name == "mPelvis"
+    assert palette[1].pivot_source_joint == "mPelvis"
