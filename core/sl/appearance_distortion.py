@@ -1,0 +1,114 @@
+""""Evaluate Linden skeletal and collision-volume appearance distortions.
+
+XML scale/offset values are deltas multiplied by the effective parameter weight
+and added to the current joint/collision-volume transform. They are not
+multiplicative scale factors. Coordinate conversion and inherited child-joint
+policy remain caller responsibilities because they depend on avatar runtime.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import Mapping
+
+from .avatar_lad_xml import LindenAvatarDefinition, LindenVisualParameter, Vector3
+
+_ZERO: Vector3 = (0.0, 0.0, 0.0)
+
+
+def _add_scaled(a: Vector3, b: Vector3, weight: float) -> Vector3:
+    return (a[0] + b[0] * weight, a[1] + b[1] * weight, a[2] + b[2] * weight)
+
+
+def _finite_weight(value: float, parameter: LindenVisualParameter) -> float:
+    weight = float(value)
+    if not math.isfinite(weight):
+        raise ValueError(f"Parameter {parameter.name!r} has a non-finite weight")
+    return min(parameter.maximum, max(parameter.minimum, weight))
+
+
+def _parameter_weight(parameter: LindenVisualParameter,
+                      values: Mapping[int | str, float]) -> float:
+    raw = values.get(parameter.parameter_id, values.get(parameter.name, parameter.default))
+    return _finite_weight(raw, parameter)
+
+
+@dataclass(frozen=True)
+class LindenJointTransform:
+    scale: Vector3
+    position: Vector3
+
+
+@dataclass(frozen=True)
+class LindenCollisionVolumeTransform:
+    scale: Vector3
+    position: Vector3
+
+
+def evaluate_linden_skeleton_distortions(
+    definition: LindenAvatarDefinition,
+    values: Mapping[int | str, float],
+    *,
+    base_scales: Mapping[str, Vector3] | None = None,
+    base_positions: Mapping[str, Vector3] | None = None,
+    sex: str = "both",
+) -> dict[str, LindenJointTransform]:
+    """Return absolute joint local transforms after additive SL distortions.
+
+    Values may be keyed by parameter ID or name. Missing values use avatar_lad
+    defaults. Unknown target bones are preserved by name for caller validation.
+    """
+    base_scales = base_scales or {}
+    base_positions = base_positions or {}
+    deltas: dict[str, tuple[Vector3, Vector3]] = {}
+    for parameter in definition.parameters:
+        if parameter.kind != "skeleton":
+            continue
+        if sex != "both" and parameter.sex not in ("both", sex):
+            continue
+        weight = _parameter_weight(parameter, values)
+        for bone in parameter.skeleton_bone_deltas:
+            old_scale, old_pos = deltas.get(bone.name, (_ZERO, _ZERO))
+            deltas[bone.name] = (
+                _add_scaled(old_scale, bone.scale, weight),
+                _add_scaled(old_pos, bone.offset or _ZERO, weight),
+            )
+
+    result: dict[str, LindenJointTransform] = {}
+    for name, (scale_delta, offset_delta) in deltas.items():
+        result[name] = LindenJointTransform(
+            _add_scaled(base_scales.get(name, (1.0, 1.0, 1.0)), scale_delta, 1.0),
+            _add_scaled(base_positions.get(name, _ZERO), offset_delta, 1.0),
+        )
+    return result
+
+
+def evaluate_linden_volume_morphs(
+    definition: LindenAvatarDefinition,
+    values: Mapping[int | str, float],
+    *,
+    base_scales: Mapping[str, Vector3] | None = None,
+    base_positions: Mapping[str, Vector3] | None = None,
+    mesh_file: str | None = None,
+) -> dict[str, LindenCollisionVolumeTransform]:
+    """Evaluate volume_morph scale/pos deltas against named collision volumes."""
+    base_scales = base_scales or {}
+    base_positions = base_positions or {}
+    deltas: dict[str, tuple[Vector3, Vector3]] = {}
+    for parameter in definition.parameters:
+        if parameter.kind != "morph" or (mesh_file is not None and parameter.mesh_file != mesh_file):
+            continue
+        weight = _parameter_weight(parameter, values)
+        for name, scale, position in parameter.volume_morphs:
+            old_scale, old_pos = deltas.get(name, (_ZERO, _ZERO))
+            deltas[name] = (
+                _add_scaled(old_scale, scale or _ZERO, weight),
+                _add_scaled(old_pos, position or _ZERO, weight),
+            )
+    return {
+        name: LindenCollisionVolumeTransform(
+            _add_scaled(base_scales.get(name, (1.0, 1.0, 1.0)), scale_delta, 1.0),
+            _add_scaled(base_positions.get(name, _ZERO), pos_delta, 1.0),
+        )
+        for name, (scale_delta, pos_delta) in deltas.items()
+    }
