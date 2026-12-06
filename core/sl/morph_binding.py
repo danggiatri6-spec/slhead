@@ -247,11 +247,11 @@ def deform_linden_llm_mesh_appearance(
     evaluated Linden joint world matrices and cumulative SUPPORT_BASE pivots,
     applies real LLM Morphs, then skins the weighted mesh.
     """
-    from core.skin.skinning import deform_with_skin_matrices
+    from core.skin.skinning import deform_with_linden_packed_weights
     from .appearance_distortion import resolve_linden_effective_parameter_values
     from .skeletal_distortion import evaluate_linden_skeleton_parameters
     from .joint_transforms import evaluate_linden_joint_world_transforms
-    from .skin_matrices import build_linden_skinning_matrices
+    from .viewer_joint_palette import build_linden_viewer_joint_palette
 
     asset = assets.get(mesh_file)
     llm_mesh = llm_meshes.get(mesh_file)
@@ -259,16 +259,16 @@ def deform_linden_llm_mesh_appearance(
         raise ValueError(f"No MeshAsset supplied for Linden mesh {mesh_file!r}")
     if llm_mesh is None:
         raise ValueError(f"No decoded LLM supplied for Linden mesh {mesh_file!r}")
-    if asset.skin is None:
-        raise ValueError(f"Linden mesh {mesh_file!r} has no decoded skin weights")
+    if llm_mesh.packed_weights is None or not llm_mesh.has_weights:
+        raise ValueError(f"Linden mesh {mesh_file!r} has no native packed skin weights")
 
     effective = resolve_linden_effective_parameter_values(definition, values)
     local = evaluate_linden_skeleton_parameters(
         definition, skeleton, effective, sex=sex, mesh_file=mesh_file,
     )
     world = evaluate_linden_joint_world_transforms(skeleton, local.joints)
-    final_matrices = build_linden_skinning_matrices(
-        skeleton, world, asset.skin.joint_names,
+    palette = build_linden_viewer_joint_palette(
+        skeleton, world, llm_mesh.skin_joints,
     )
     # Resolve only this mesh's Morph records. A single-mesh preview must not
     # require unrelated avatar_upper/avatar_lower/eyelash assets to be loaded.
@@ -285,4 +285,8 @@ def deform_linden_llm_mesh_appearance(
     morphed = apply_linden_morph_parameters(
         asset, bindings, effective, mesh_file=mesh_file, sex=sex,
     )
-    return deform_with_skin_matrices(asset, final_matrices, positions=morphed)
+    return deform_with_linden_packed_weights(
+        morphed,
+        llm_mesh.packed_weights,
+        [entry.matrix_column_major for entry in palette],
+    )
