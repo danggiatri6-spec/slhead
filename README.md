@@ -73,3 +73,8 @@ The independent core now includes a strict reader for Linden `.llm` base meshes 
 ### Native avatar Morph and Bento weight binding
 
 The LLM reader can decode Linden's packed scalar skin weights when supplied with the explicit expanded joint-pair table. The `avatar_lad.xml` resolver now binds same-named visual parameters to the real Morph records in their declared mesh files, with ranges/defaults and mesh context retained. CI downloads pinned official Viewer `avatar_head.llm` and `avatar_lad.xml` files to validate this integration. Automatic expanded-joint table generation and driver-curve evaluation are still separate follow-up tasks.
+
+
+### Native Linden slider and driver evaluation
+
+The native appearance pipeline now resolves `avatar_lad.xml` visual parameters to actual `.llm` Morph records, evaluates direct Morph sliders, decodes packed head weights using a skeleton-derived expanded joint table, and evaluates Linden's `min1/max1/max2/min2` driver curves. Official Viewer head, skeleton and appearance assets are downloaded at a pinned source revision in CI; the integration suite verifies real vertex deformation and driver links. Skeleton-driven bone transforms and volume morph evaluation are the remaining appearance-evaluation layers.
