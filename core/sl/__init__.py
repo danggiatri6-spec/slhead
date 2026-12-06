@@ -5,10 +5,12 @@ from .avatar_lad_xml import (
     parse_linden_avatar_lad,
 )
 from .llm import LlmFormatError, LlmMesh, LlmMorph, LlmMorphVertex, parse_llm
+from .morph_binding import LindenMorphBinding, LindenMorphResolution, resolve_linden_morph_bindings
 
 __all__ = [
     "LindenBone", "LindenSkeletonDefinition", "parse_linden_skeleton",
     "LindenAvatarDefinition", "LindenDrivenParameter", "LindenVisualParameter",
     "parse_linden_avatar_lad",
     "LlmFormatError", "LlmMesh", "LlmMorph", "LlmMorphVertex", "parse_llm",
+    "LindenMorphBinding", "LindenMorphResolution", "resolve_linden_morph_bindings",
 ]
