@@ -169,9 +169,9 @@ def test_official_viewer_body_and_auxiliary_meshes_parse_and_skin(env_name, mesh
     packed = mesh.packed_weights
     slots = np.floor(packed).astype(np.int64)
     assert np.all(slots >= 0)
-    assert np.all(slots <= len(palette))
+    assert np.all(slots < len(palette))
     fractional = (packed - slots) > 1e-7
-    assert np.all(slots[fractional] < len(palette))
+    assert np.all(slots[fractional] + 1 < len(palette))
     deformed = deform_with_linden_packed_weights(
         mesh.positions, packed, [entry.matrix_column_major for entry in palette],
     )
