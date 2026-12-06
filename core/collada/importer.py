@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 from core.asset.model import Joint, MeshAsset, Skeleton, SkinWeights
+from core.asset.scene import MeshScene
 
 
 class ColladaImportError(ValueError):
@@ -68,11 +69,16 @@ def _resolve_source(mesh: ET.Element, source_id: str) -> tuple[list[float], int]
     return values, stride
 
 
-def _parse_geometry(root: ET.Element) -> tuple[str, np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None, int]:
+def _parse_geometry(root: ET.Element, geometry_id: str | None = None) -> tuple[str, np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None, int]:
     geometries = [e for e in root.iter() if _tag(e) == "geometry"]
     if not geometries:
         raise ColladaImportError("No COLLADA geometry found")
-    geometry = geometries[0]
+    if geometry_id is None:
+        geometry = geometries[0]
+    else:
+        geometry = next((item for item in geometries if item.get("id") == geometry_id), None)
+        if geometry is None:
+            raise ColladaImportError(f"Geometry {geometry_id!r} was not found")
     mesh = _first(geometry, "mesh")
     if mesh is None:
         raise ColladaImportError("First geometry has no mesh")
@@ -397,3 +403,43 @@ def import_dae(path: str | Path) -> MeshAsset:
                      metadata={"geometry_count": geometry_count, "source_format": "COLLADA",
                                "import_scope": "first geometry; triangles/polylist; matching skin controller"},
                      face_uv_indices=face_uv_indices, bind_shape_matrix=bind_shape_matrix)
+
+
+def import_dae_scene(path: str | Path) -> MeshScene:
+    """Import every COLLADA geometry as an independently preserved mesh asset.
+
+    Controllers are matched by their skin source URI. Unrigged geometries remain
+    unrigged rather than inheriting another mesh controller.
+    """
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError) as exc:
+        raise ColladaImportError(f"Cannot read COLLADA file: {exc}") from exc
+    if _tag(root) != "COLLADA":
+        raise ColladaImportError("File root is not COLLADA")
+    geometries = [element for element in root.iter() if _tag(element) == "geometry"]
+    if not geometries:
+        raise ColladaImportError("No COLLADA geometry found")
+    meshes: dict[str, MeshAsset] = {}
+    for index, geometry in enumerate(geometries):
+        geometry_id = geometry.get("id")
+        if not geometry_id:
+            raise ColladaImportError(f"Geometry at index {index} has no id")
+        if geometry_id in meshes:
+            raise ColladaImportError(f"Duplicate geometry id {geometry_id!r}")
+        name, positions, faces, uvs, face_uv_indices, _ = _parse_geometry(root, geometry_id)
+        parsed_skin = _parse_skin(root, len(positions), geometry_id)
+        skeleton, skin, bind_shape_matrix = parsed_skin if parsed_skin else (Skeleton(), None, None)
+        meshes[geometry_id] = MeshAsset(
+            name=name, positions=positions, faces=faces, uvs=uvs,
+            skeleton=skeleton, skin=skin,
+            metadata={"geometry_id": geometry_id, "source_format": "COLLADA",
+                      "import_scope": "scene geometry; triangles/polylist; matching skin controller",
+                      "scene_geometry_index": index, "scene_geometry_count": len(geometries)},
+            face_uv_indices=face_uv_indices, bind_shape_matrix=bind_shape_matrix,
+        )
+    return MeshScene(meshes=meshes, metadata={
+        "source_format": "COLLADA",
+        "geometry_count": len(geometries),
+        "controller_count": sum(1 for element in root.iter() if _tag(element) == "controller"),
+    })
