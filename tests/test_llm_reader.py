@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from core.sl.llm import LlmFormatError, parse_llm
+from core.asset.model import SparseMorphTarget
 
 
 def _fixed(value: str, size: int) -> bytes:
@@ -69,7 +70,12 @@ def test_parse_base_mesh_geometry_morph_and_remaps():
     assert parsed.faces.tolist() == [[0, 1, 2]]
     assert parsed.morphs[0].name == "Smile_Test"
     asset = parsed.to_mesh_asset("head")
-    np.testing.assert_allclose(asset.morphs["Smile_Test"].deltas[1], [0, 0, 0.25])
+    target = asset.morphs["Smile_Test"]
+    assert isinstance(target, SparseMorphTarget)
+    assert target.vertex_indices.tolist() == [1]
+    np.testing.assert_allclose(target.deltas[0], [0, 0, 0.25])
+    deformed = asset.apply_morphs({"Smile_Test": 1.0})
+    np.testing.assert_allclose(deformed[1], [1, 0, 0.25])
     assert asset.metadata["llm_vertex_remaps"] == ((0, 1),)
 
 
