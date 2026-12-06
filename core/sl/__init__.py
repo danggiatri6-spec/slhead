@@ -12,7 +12,7 @@ from .morph_binding import (
     LindenMorphResolution,
     apply_linden_morph_parameters,
     resolve_linden_morph_bindings,
-    deform_linden_scene_appearance,
+    deform_linden_scene_appearance,\n    deform_linden_scene_llm_appearance,
     deform_linden_scene_appearance_from_skeleton,
 )
 
@@ -25,6 +25,6 @@ __all__ = [
     "LindenDrivenValue", "evaluate_linden_driver",
     "LindenMorphBinding", "LindenMorphResolution",
     "apply_linden_morph_parameters", "resolve_linden_morph_bindings",
-    "deform_linden_scene_appearance",
+    "deform_linden_scene_appearance",\n    "deform_linden_scene_llm_appearance",
     "deform_linden_scene_appearance_from_skeleton",
 ]
