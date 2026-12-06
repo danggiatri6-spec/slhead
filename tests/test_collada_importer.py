@@ -47,5 +47,8 @@ def test_rigged_dae_export_import_round_trip(tmp_path):
     assert [j.inverse_bind_matrix for j in restored.skeleton.joints] == [
         j.inverse_bind_matrix for j in original.skeleton.joints
     ]
+    assert [j.bind_transform for j in restored.skeleton.joints] == [
+        j.bind_transform for j in original.skeleton.joints
+    ]
     assert restored.bind_shape_matrix == original.bind_shape_matrix
     assert restored.skin.vertex_influences == original.skin.vertex_influences
