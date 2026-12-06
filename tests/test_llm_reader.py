@@ -17,7 +17,7 @@ def _vecs(values):
 
 
 def make_base_llm(*, has_weights=False, has_detail=False):
-    data = bytearray(b"Linden Binary Mesh 1.0".ljust(24, b" "))
+    data = bytearray(b"Linden Binary Mesh 1.0".ljust(24, b"\\0"))
     data += struct.pack("<BB", int(has_weights), int(has_detail))
     data += _vecs([0, 0, 0, 0, 0, 0])  # position, rotation
     data += struct.pack("<B", 0)
