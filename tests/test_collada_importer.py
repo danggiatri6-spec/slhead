@@ -15,6 +15,8 @@ def test_import_minimal_rigged_dae():
     assert asset.skeleton.joints[1].parent == "mRoot"
     assert asset.skeleton.joints[0].inverse_bind_matrix == (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
     assert asset.skeleton.joints[1].inverse_bind_matrix == asset.skeleton.joints[0].inverse_bind_matrix
+    assert asset.skeleton.joints[0].bind_transform == (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+    assert asset.skeleton.joints[1].bind_transform[12:15] == (0.125, 0.25, 0.5)
     assert asset.bind_shape_matrix == asset.skeleton.joints[0].inverse_bind_matrix
     assert asset.skin is not None
     assert asset.skin.validate(3) == []
