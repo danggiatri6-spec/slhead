@@ -26,7 +26,7 @@ def test_skeleton_parameter_clamps_values_and_preserves_unaffected_bones():
         <param_skeleton><bone name="mNeck" scale="0 0 0.2"/></param_skeleton>
       </param>
     </skeleton></linden_avatar>""")
-    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="2">
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="3">
       <bone name="mNeck" pos="0 0 1" scale="1 1 1"/>
       <bone name="mHead" pos="0 0 2" scale="1 1 1"><bone name="mFace" pos="0 0 0" scale="1 1 1"/></bone>
     </linden_skeleton>""")
