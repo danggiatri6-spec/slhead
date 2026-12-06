@@ -124,7 +124,15 @@ class MorphAuthoringSession:
             )
         if mask is not None:
             brush = brush.combine(mask, "intersect")
-        self._deltas += brush.weights[:, None] * vector[None, :] * float(strength)
+        directions = np.broadcast_to(vector, self.asset.positions.shape).copy()
+        if symmetry_axis is not None and vector[symmetry_axis] != 0:
+            original_side = np.sign(float(center[symmetry_axis]) - symmetry_plane)
+            if original_side == 0:
+                raise ValueError("Symmetric brush center must be off the symmetry plane")
+            vertex_side = self.asset.positions[:, symmetry_axis] - symmetry_plane
+            flip = np.sign(vertex_side) != original_side
+            directions[flip, symmetry_axis] *= -1.0
+        self._deltas += brush.weights[:, None] * directions * float(strength)
 
     def smooth_step(self, factor: float = 0.25) -> None:
         """Relax deltas over mesh adjacency without changing base mesh topology."""
