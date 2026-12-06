@@ -76,7 +76,7 @@ def test_scene_appearance_deforms_multiple_meshes_with_mesh_specific_morphs():
             morphs={morph_name: MorphTarget(
                 morph_name, np.tile(delta, (3, 1)),
             )},
-            metadata={"mesh_file": mesh_file},
+            metadata={"mesh_file": f"avatar/meshes/{mesh_file}"},
         )
 
     head = make_asset("head", "avatar_head.llm", "Smile", [0.0, 0.0, 0.2])
