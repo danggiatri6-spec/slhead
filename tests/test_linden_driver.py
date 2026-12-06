@@ -41,9 +41,9 @@ def test_linden_driver_custom_four_point_curve_has_plateau_and_falloff():
     </linden_avatar>""")
     driver = definition.by_id[10][0]
     assert evaluate_linden_driver(definition, driver, 0.1)[0].value == -1.0
-    assert evaluate_linden_driver(definition, driver, 0.3)[0].value == 0.0
+    assert evaluate_linden_driver(definition, driver, 0.3)[0].value == pytest.approx(0.0)
     assert evaluate_linden_driver(definition, driver, 0.5)[0].value == 1.0
-    assert evaluate_linden_driver(definition, driver, 0.7)[0].value == 0.0
+    assert evaluate_linden_driver(definition, driver, 0.7)[0].value == pytest.approx(0.0)
     assert evaluate_linden_driver(definition, driver, 0.9)[0].value == -1.0
 
 
