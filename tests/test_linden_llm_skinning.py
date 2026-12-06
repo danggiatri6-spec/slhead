@@ -43,8 +43,10 @@ def test_native_llm_path_applies_morph_then_viewer_pivot_skinning():
         </param>
       </mesh>
     </linden_avatar>""")
-    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="1">
-      <bone name="mHead" pos="0 0 1" pivot="0 0 1" support="base"/>
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="2">
+      <bone name="root" pos="0 0 0" support="base">
+        <bone name="mHead" pos="0 0 1" pivot="0 0 1" support="base"/>
+      </bone>
     </linden_skeleton>""")
     base = np.asarray([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]])
     asset = MeshAsset(
@@ -52,7 +54,12 @@ def test_native_llm_path_applies_morph_then_viewer_pivot_skinning():
         skin=SkinWeights(("mHead",), [[(0, 1.0)] for _ in range(3)]),
         morphs={"Smile": MorphTarget("Smile", np.tile([0., 0., 0.1], (3, 1)))},
     )
-    llm_mesh = SimpleNamespace(morphs=[SimpleNamespace(name="Smile")])
+    llm_mesh = SimpleNamespace(
+        morphs=[SimpleNamespace(name="Smile")],
+        packed_weights=np.ones(3, dtype=np.float64),
+        has_weights=True,
+        skin_joints=("mHead",),
+    )
     result = deform_linden_llm_mesh_appearance(
         definition, skeleton, {"avatar_head.llm": llm_mesh},
         {"avatar_head.llm": asset}, {"Head_Offset": 1.0, "Smile": 0.5},
@@ -74,7 +81,9 @@ def test_linden_packed_weights_use_zero_based_viewer_palette_and_lerp():
     third[0, 3] = 4.0
 
     result = deform_with_linden_packed_weights(
-        positions, packed, [identity, second, third],
+        positions, packed, [
+            identity.T.reshape(-1), second.T.reshape(-1), third.T.reshape(-1),
+        ],
     )
     np.testing.assert_allclose(result[:, 0], [1.0, 2.0, 3.0])
 
@@ -85,5 +94,5 @@ def test_linden_packed_weights_reject_palette_overrun():
 
     with pytest.raises(SkinningError, match="exceeds palette size"):
         deform_with_linden_packed_weights(
-            np.asarray([[0., 0., 0.]]), np.asarray([1.0]), [np.eye(4)],
+            np.asarray([[0., 0., 0.]]), np.asarray([1.0]), [np.eye(4).T.reshape(-1)],
         )
