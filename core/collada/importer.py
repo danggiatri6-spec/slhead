@@ -132,6 +132,59 @@ def _parse_geometry(root: ET.Element) -> tuple[str, np.ndarray, np.ndarray, np.n
     return geometry.get("name") or geometry.get("id") or "DAE Mesh", positions, faces, uvs, face_uv_indices, len(geometries)
 
 
+
+def _joint_bind_transform(node: ET.Element) -> tuple[float, ...]:
+    """Read a COLLADA node's local bind transform as 16 column-major values.
+
+    Older/minimal DAE files sometimes omit an explicit transform; COLLADA's
+    default node transform is identity, which is used only for that case.
+    """
+    matrix = _first(node, "matrix")
+    if matrix is not None:
+        values = _floats(matrix)
+        if len(values) != 16:
+            raise ColladaImportError("Joint matrix must contain exactly 16 values")
+        return tuple(values)
+
+    result = np.eye(4, dtype=np.float64)
+    for transform in node:
+        kind = _tag(transform)
+        values = _floats(transform)
+        item = np.eye(4, dtype=np.float64)
+        if kind == "translate":
+            if len(values) != 3:
+                raise ColladaImportError("Joint translate must contain 3 values")
+            item[:3, 3] = values
+        elif kind == "scale":
+            if len(values) != 3:
+                raise ColladaImportError("Joint scale must contain 3 values")
+            item[0, 0], item[1, 1], item[2, 2] = values
+        elif kind == "rotate":
+            if len(values) != 4:
+                raise ColladaImportError("Joint rotate must contain axis and angle")
+            axis = np.asarray(values[:3], dtype=np.float64)
+            norm = float(np.linalg.norm(axis))
+            if norm == 0:
+                raise ColladaImportError("Joint rotate axis cannot be zero")
+            x, y, z = axis / norm
+            angle = np.deg2rad(values[3])
+            c, s, t = np.cos(angle), np.sin(angle), 1.0 - np.cos(angle)
+            item[:3, :3] = [
+                [t*x*x+c, t*x*y-s*z, t*x*z+s*y],
+                [t*x*y+s*z, t*y*y+c, t*y*z-s*x],
+                [t*x*z-s*y, t*y*z+s*x, t*z*z+c],
+            ]
+        elif kind == "matrix":
+            if len(values) != 16:
+                raise ColladaImportError("Joint matrix must contain exactly 16 values")
+            item = np.asarray(values, dtype=np.float64).reshape(4, 4).T
+        else:
+            continue
+        # COLLADA node transforms are accumulated in document order.
+        result = result @ item
+    return tuple(result.T.reshape(-1).tolist())
+
+
 def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeights, tuple[float, ...] | None] | None:
     controllers = [e for e in root.iter() if _tag(e) == "controller"]
     if not controllers:
@@ -233,8 +286,22 @@ def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeig
             cursor += tuple_width
         influences.append(row)
 
-    # Rebuild parent relationships from the active visual scene's JOINT nodes.
+    # Resolve the visual scene referenced by <scene>; do not mix unrelated scenes.
     visual_scenes = [e for e in root.iter() if _tag(e) == "visual_scene"]
+    scene_element = next((e for e in root.iter() if _tag(e) == "scene"), None)
+    active_scene_url = None
+    if scene_element is not None:
+        instance_scene = _first(scene_element, "instance_visual_scene")
+        if instance_scene is not None:
+            active_scene_url = instance_scene.get("url", "").lstrip("#")
+    if active_scene_url:
+        active_scenes = [e for e in visual_scenes if e.get("id") == active_scene_url]
+        if not active_scenes:
+            raise ColladaImportError(f"Active visual scene {active_scene_url!r} was not found")
+        visual_scenes = active_scenes
+    elif visual_scenes:
+        visual_scenes = visual_scenes[:1]
+
     joint_node_by_name: dict[str, ET.Element] = {}
     parent_name_by_name: dict[str, str | None] = {}
     joint_name_set = set(joint_names)
@@ -258,7 +325,12 @@ def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeig
             if _tag(node) == "node":
                 walk(node, None)
     joints = [
-        Joint(name, parent_name_by_name.get(name), inverse_bind_matrices[i])
+        Joint(
+            name,
+            parent_name_by_name.get(name),
+            inverse_bind_matrices[i],
+            _joint_bind_transform(joint_node_by_name[name]) if name in joint_node_by_name else tuple(np.eye(4).T.reshape(-1)),
+        )
         for i, name in enumerate(joint_names)
     ]
     bind_shape_element = _first(skin_element, "bind_shape_matrix")
