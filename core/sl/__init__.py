@@ -6,6 +6,7 @@ from .avatar_lad_xml import (
 )
 from .llm import LlmFormatError, LlmMesh, LlmMorph, LlmMorphVertex, parse_llm
 from .skin_weights import build_linden_expanded_joint_pairs
+from .driver import LindenDrivenValue, evaluate_linden_driver
 from .morph_binding import (
     LindenMorphBinding,
     LindenMorphResolution,
@@ -19,6 +20,7 @@ __all__ = [
     "parse_linden_avatar_lad",
     "LlmFormatError", "LlmMesh", "LlmMorph", "LlmMorphVertex", "parse_llm",
     "build_linden_expanded_joint_pairs",
+    "LindenDrivenValue", "evaluate_linden_driver",
     "LindenMorphBinding", "LindenMorphResolution",
     "apply_linden_morph_parameters", "resolve_linden_morph_bindings",
 ]
