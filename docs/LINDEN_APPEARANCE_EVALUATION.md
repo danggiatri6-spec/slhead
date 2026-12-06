@@ -101,3 +101,25 @@ Viewer integration workflow also downloads the official head LLM, skeleton,
 avatar_lad and Ruth2 v4 DAE fixtures. Passing those tests verifies parsing and
 the covered integration contracts; it is not a claim that an uploaded mesh has
 been visually accepted by Second Life.
+
+
+## Collision-volume world transforms
+
+`evaluate_linden_collision_volume_world_transforms()` now composes each
+collision volume as an actual child joint of its owning bone, matching
+`LLAvatarAppearance::setupBone()` and the same `LLXformMatrix::update()`
+hierarchy rule:
+
+- local volume position is component-wise scaled by the owning bone's local
+  scale, rotated by the owning bone's world rotation, then added to its world
+  position;
+- local volume rotation is composed before the parent's world rotation;
+- the collision volume's evaluated local scale is used for its world matrix;
+- parent skeletal scale inheritance and `volume_morph` deltas are evaluated
+  first by `evaluate_linden_skeleton_parameters()`.
+
+The unified `LindenMeshAppearanceResult` now exposes both bone and collision
+volume world transforms. Tests cover parent translation, rotation, scale,
+volume morph position, and inherited local volume scale. This remains a
+base-pose hierarchy evaluator; collision-volume debug rendering and Viewer
+animation parity are not yet implemented.
