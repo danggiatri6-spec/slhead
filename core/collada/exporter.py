@@ -136,7 +136,9 @@ def export_dae(asset: MeshAsset, path: str | Path) -> Path:
 
     def emit_joint(parent_node: ET.Element, joint) -> None:
         node = _add(parent_node, "node", {"id": joint.name, "sid": joint.name, "name": joint.name, "type": "JOINT"})
-        if joint.bind_transform is None or len(joint.bind_transform) != 16:\n            raise ValueError(f"Joint {joint.name!r} is missing a 4x4 local bind transform")\n        _add(node, "matrix").text = _numbers(joint.bind_transform)
+        if joint.bind_transform is None or len(joint.bind_transform) != 16:
+            raise ValueError(f"Joint {joint.name!r} is missing a 4x4 local bind transform")
+        _add(node, "matrix").text = _numbers(joint.bind_transform)
         for child_joint in children[joint.name]:
             emit_joint(node, child_joint)
 
