@@ -8,10 +8,11 @@ Independent Second Life rigged-mesh head creator. This repository is the shared 
 - A COLLADA/DAE inspection importer for geometry, UVs, skin controllers, joint names, inverse bind matrices and vertex weights.
 - Integrity checks for topology, UV preservation, normalized skin weights and morph compatibility.
 - A shared 31-control facial slider catalog and a controller that maps UI values to morph weights.
+- A Blender-independent Linden Lab `avatar_skeleton.xml` reader that preserves bone hierarchy, source-space position/rotation/pivot/end/scale, support flags, aliases and collision-volume names.
 - Non-destructive morph authoring primitives: Gaussian vertex brushes, composable vertex masks, sculpt strokes and topology-aware delta smoothing. These author per-vertex MorphTargets; the slider catalog alone does not fabricate head-specific facial shapes.
 - Automated tests using synthetic COLLADA fixtures plus an opt-in integration test against the upstream Ruth2 v4 head DAE. CI downloads a pinned upstream revision temporarily, imports it, exports it, reimports it and compares geometry, UV corners, skeleton transforms and skin weights.
 
-The current importer/exporter supports a deliberately limited rigged-mesh COLLADA subset. The pinned Ruth2 v4 head currently passes this subset's import/export/reimport test (1,529 vertices, 2,968 triangles and 46 joints). This is not proof of full COLLADA scene/material support, SL uploader acceptance, or in-world deformation correctness. Live Three.js preview, desktop packaging, cloud API and synchronization remain subsequent milestones.
+The current importer/exporter supports a deliberately limited rigged-mesh COLLADA subset. The Linden skeleton reader is an initial source-format parser; it does not yet convert Linden coordinate conventions or rotations into COLLADA bind matrices. The pinned Ruth2 v4 head currently passes this subset's import/export/reimport test (1,529 vertices, 2,968 triangles and 46 joints). This is not proof of full COLLADA scene/material support, SL uploader acceptance, or in-world deformation correctness. Live Three.js preview, desktop packaging, cloud API and synchronization remain subsequent milestones.
 
 ## Architecture
 
@@ -38,6 +39,10 @@ Python 3.11+:
 python -m pip install -e ".[dev]"
 pytest
 ```
+
+## Avastar migration research
+
+The public `jackmeeple/avastar` source repository declares GPL-3.0 for its Python add-on. Its `lib/LICENSE.txt` separately identifies the bundled Second Life Viewer artwork/data as CC BY-SA 3.0. Do not treat the entire repository as one license, and do not copy Avastar `.blend`, `.llm`, XML or artwork assets into this project without preserving the applicable attribution/share-alike terms. Our first independent port is a clean-room format reader for Linden `avatar_skeleton.xml`; Avastar's `data.py`, `shape.py`, `rig.py` and `mesh.py` remain research references, not runtime dependencies. See [AVASTAR_PORTING_AUDIT.md](docs/AVASTAR_PORTING_AUDIT.md).
 
 ## Candidate source assets
 
