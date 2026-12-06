@@ -188,3 +188,28 @@ Sources:
 - `avatar_lad_xml.py` preserves each skeleton bone's scale and optional offset vector in `LindenSkeletonBoneDelta`.
 - `core/sl/skeletal_distortion.py` evaluates direct skeleton parameters into local joint scale/position values, with finite-value validation, range clamping, missing-bone detection and sex filtering.
 - This is an initial deterministic evaluator. It does not yet implement collision-volume inheritance, the Viewer's incremental last-weight state, or the complete driver-to-skeleton-to-volume evaluation order.
+
+
+## Viewer-verified collision-volume behavior (2026-12-06)
+
+Pinned Viewer source inspected:
+- `indra/llappearance/llpolyskeletaldistortion.cpp`
+- `indra/llappearance/llavatarjoint.h`
+- `indra/llappearance/llpolymorph.cpp`
+- `indra/newview/character/avatar_skeleton.xml`
+
+Observed behavior:
+- `LLPolySkeletalDistortion::apply` uses the effective sex-aware weight and applies only the difference from `mLastWeight`; scale and offset are accumulated on the current joint transform.
+- `LLAvatarJoint::inheritScale()` defaults to false. `LLAvatarJointCollisionVolume::inheritScale()` returns true.
+- During skeletal distortion setup, only immediate child joints that opt into `inheritScale()` receive a derived scale deformation. In the avatar skeleton, collision volumes are represented as children of bones.
+- `LLPolyMorphTarget::apply` applies `volume_morph` scale and position deltas using the Morph's differential weight, separately from the skeletal inheritance path.
+
+SLHead now parses collision-volume parent, position, rotation and scale, validates duplicate names and parent references, and evaluates:
+- direct bone scale/offset parameter contributions;
+- inherited scale deformation on immediate collision-volume children only;
+- direct `param_morph/volume_morph` scale/position contributions;
+- sex mismatch using the parameter's default weight.
+
+The evaluator computes an absolute result from immutable XML base transforms. This is mathematically equivalent for independent additive parameter deltas, while avoiding repeated-update drift. It does not yet model Viewer animation blending, attachment position overrides, collision-volume rotation changes, or the full avatar update lifecycle. The evaluator returns source-space local transforms and does not claim final world-space matrices.
+
+Primary pinned source: https://github.com/secondlife/viewer/tree/dafb28b207a4c0f96235a3789f289d5c843025a2
