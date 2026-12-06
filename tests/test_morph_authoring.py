@@ -58,3 +58,42 @@ def test_sculpt_commit_and_smoothing():
 def test_mask_rejects_invalid_vertex_indices():
     with pytest.raises(IndexError):
         VertexMask.from_vertex_indices(3, [3])
+
+ 
+def test_symmetric_brush_mirrors_across_configured_plane():
+    positions = np.array([
+        [-0.1, 0., 0.],
+        [0.1, 0., 0.],
+        [-0.3, 0., 0.],
+        [0.3, 0., 0.],
+    ])
+    mask = VertexMask.from_symmetric_brush(
+        positions, (-0.1, 0., 0.), 0.12, symmetry_axis=0, symmetry_plane=0.0
+    )
+    assert mask.weights[0] == pytest.approx(mask.weights[1])
+    assert mask.weights[2] == pytest.approx(mask.weights[3])
+    assert mask.weights[0] > 0
+    assert mask.weights[2] == 0
+
+
+def test_sculpt_can_be_constrained_by_region_mask_and_symmetry():
+    mesh = MeshAsset(
+        "symmetric-test",
+        np.array([[-0.1, 0., 0.], [0.1, 0., 0.], [-0.1, 0.1, 0.], [0.1, 0.1, 0.]]),
+        np.array([[0, 1, 3], [0, 3, 2]]),
+    )
+    region = VertexMask.from_vertex_indices(4, [0, 1])
+    session = MorphAuthoringSession(mesh, "symmetric")
+    session.push((-0.1, 0., 0.), 0.15, (0., 0., 1.), 0.02,
+                 mask=region, symmetry_axis=0)
+    delta = session.build().deltas
+    assert np.linalg.norm(delta[0]) > 0
+    assert np.linalg.norm(delta[1]) > 0
+    assert np.linalg.norm(delta[2]) == 0
+    assert np.linalg.norm(delta[3]) == 0
+
+
+def test_vertex_mask_is_immutable():
+    mask = VertexMask(np.array([0.5, 1.0]))
+    with pytest.raises(ValueError):
+        mask.weights[0] = 0.0
