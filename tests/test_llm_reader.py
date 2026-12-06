@@ -49,7 +49,7 @@ def make_base_llm(*, has_weights=False, has_detail=False):
 
 
 def make_lod_llm():
-    data = bytearray(b"Linden Binary Mesh 1.0".ljust(24, b" "))
+    data = bytearray(b"Linden Binary Mesh 1.0".ljust(24, b"\\0"))
     data += struct.pack("<BB", 1, 0)
     data += _vecs([0, 0, 0, 0, 0, 0])
     data += struct.pack("<B", 0)
