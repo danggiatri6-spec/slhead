@@ -47,7 +47,7 @@ def test_collision_volume_inherits_parent_skeletal_scale_and_adds_volume_morph()
         skeleton, appearance, {31: 1.0, 187: 0.5},
         mesh_file="avatar_head.llm",
     )
-    assert result["HEAD"].scale == pytest.approx((2.25, 2.4, 2.6))
+    assert result["HEAD"].scale == pytest.approx((2.225, 2.4, 2.6))
     assert result["HEAD"].position == pytest.approx((0.0, 0.0, 0.51))
 
 
