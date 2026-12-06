@@ -21,6 +21,10 @@ from .appearance_distortion import (
 from .avatar_lad_xml import LindenAvatarDefinition
 from .morph_binding import LindenMorphBinding, apply_linden_morph_parameters
 from .skeleton_xml import LindenSkeletonDefinition
+from .joint_transforms import (
+    LindenJointWorldTransform,
+    evaluate_linden_joint_world_transforms,
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +33,7 @@ class LindenMeshAppearanceResult:
     effective_parameter_values: dict[int | str, float]
     positions: np.ndarray
     distortions: LindenAppearanceDistortions
+    joint_world_transforms: dict[str, LindenJointWorldTransform]
 
 
 def evaluate_linden_mesh_appearance(
@@ -55,9 +60,13 @@ def evaluate_linden_mesh_appearance(
     distortions = evaluate_linden_appearance_distortions(
         definition, effective, skeleton=skeleton, mesh_file=mesh_file, sex=sex,
     )
+    joint_world_transforms = evaluate_linden_joint_world_transforms(
+        skeleton, distortions.joints,
+    )
     return LindenMeshAppearanceResult(
         mesh_file=mesh_file,
         effective_parameter_values=effective,
         positions=positions,
         distortions=distortions,
+        joint_world_transforms=joint_world_transforms,
     )
