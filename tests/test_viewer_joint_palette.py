@@ -6,7 +6,7 @@ from core.sl.viewer_joint_palette import build_linden_viewer_joint_palette
 
 
 def test_viewer_palette_inserts_base_ancestor_and_reuses_adjacent_parent():
-    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="5">
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="4">
       <bone name="root" pos="0 0 1" pivot="0 0 1" support="base">
         <bone name="chest" pos="0 0 1" pivot="0 0 0.2" support="base">
           <bone name="helper" pos="0 0 0.3" pivot="0 0 0.3" support="extended">
