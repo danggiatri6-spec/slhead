@@ -129,3 +129,51 @@ def test_official_head_avatar_lad_morphs_resolve_to_native_llm_records():
     assert any(binding.morph_name == "Big_Ears" for binding in resolution.bindings)
     asset = mesh.to_mesh_asset("official avatar head")
     assert all(binding.morph_name in asset.morphs for binding in resolution.bindings)
+
+
+@pytest.mark.parametrize("env_name,mesh_file", [
+    ("SLHEAD_OFFICIAL_HAIR_LLM", "avatar_hair.llm"),
+    ("SLHEAD_OFFICIAL_EYELASHES_LLM", "avatar_eyelashes.llm"),
+    ("SLHEAD_OFFICIAL_EYE_LLM", "avatar_eye.llm"),
+    ("SLHEAD_OFFICIAL_UPPER_BODY_LLM", "avatar_upper_body.llm"),
+    ("SLHEAD_OFFICIAL_LOWER_BODY_LLM", "avatar_lower_body.llm"),
+    ("SLHEAD_OFFICIAL_SKIRT_LLM", "avatar_skirt.llm"),
+])
+def test_official_viewer_body_and_auxiliary_meshes_parse_and_skin(env_name, mesh_file):
+    path = os.environ.get(env_name)
+    if not path:
+        pytest.skip(f"Official Viewer {mesh_file} integration asset is not configured")
+
+    from core.sl.skeleton_xml import parse_linden_skeleton
+    from core.sl.joint_transforms import evaluate_linden_joint_world_transforms
+    from core.sl.viewer_joint_palette import build_linden_viewer_joint_palette
+    from core.skin.skinning import deform_with_linden_packed_weights
+
+    mesh = parse_llm(path)
+    assert not mesh.is_lod
+    assert mesh.positions is not None and len(mesh.positions) > 0
+    assert mesh.faces.ndim == 2 and mesh.faces.shape[1] == 3
+    assert mesh.tex_coords is not None and mesh.tex_coords.shape == (len(mesh.positions), 2)
+    assert mesh.morphs, f"{mesh_file} should preserve its native Morph records"
+    if not mesh.has_weights:
+        return
+
+    assert mesh.packed_weights is not None
+    assert len(mesh.packed_weights) == len(mesh.positions)
+    skeleton_path = os.environ.get("SLHEAD_OFFICIAL_SKELETON")
+    assert skeleton_path, "Official skeleton is required for weighted mesh validation"
+    skeleton = parse_linden_skeleton(skeleton_path)
+    world = evaluate_linden_joint_world_transforms(skeleton)
+    palette = build_linden_viewer_joint_palette(skeleton, world, mesh.skin_joints)
+    assert palette
+    packed = mesh.packed_weights
+    slots = np.floor(packed).astype(np.int64)
+    assert np.all(slots >= 0)
+    assert np.all(slots <= len(palette))
+    fractional = (packed - slots) > 1e-7
+    assert np.all(slots[fractional] < len(palette))
+    deformed = deform_with_linden_packed_weights(
+        mesh.positions, packed, [entry.matrix_column_major for entry in palette],
+    )
+    assert deformed.shape == mesh.positions.shape
+    assert np.isfinite(deformed).all()
