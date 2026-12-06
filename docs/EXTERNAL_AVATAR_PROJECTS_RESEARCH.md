@@ -233,3 +233,8 @@ SLHead implementation based on the audit:
 - Added unit tests for the joint and influence constraints.
 
 VATs source is LGPL-2.1-only. We are using its implementation as a technical reference and are not copying its C++ files into SLHead. The algorithmic concepts are being reimplemented in our own Python domain layer; any future direct source reuse must retain required notices and comply with LGPL terms.
+
+
+## Current SLHead validation scope
+
+The latest tests exercise real pinned Viewer head/skeleton/appearance assets, Ruth2 v4 DAE import, sparse Linden Morph decoding, driver evaluation, skeleton transforms, collision-volume inheritance, volume morphs, and SL uploader preflight limits. A previous CI run exposed a stale expected-value assertion for a 0.5-weight volume morph; the expected result is now corrected to the Viewer differential-weight calculation (base volume scale + inherited parent deformation + 0.5 × volume-morph delta). A fresh CI run is required to confirm the corrected branch state.
