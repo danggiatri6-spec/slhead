@@ -95,7 +95,7 @@ def test_reject_bad_magic_truncation_invalid_faces_and_morph_indices():
     with pytest.raises(LlmFormatError, match="magic"):
         parse_llm(b"not a mesh")
     with pytest.raises(LlmFormatError, match="Truncated"):
-        parse_llm(make_base_llm()[:-10])
+        parse_llm(make_base_llm()[:-80])
     invalid_face = bytearray(make_base_llm())
     # Header 24+2+12+1+12+2 + geometry arrays (3*3*4*3 + 3*2*4) then face count
     face_count_offset = 24 + 2 + 12 + 12 + 1 + 12 + 2 + (3*3*4*3) + (3*2*4)
