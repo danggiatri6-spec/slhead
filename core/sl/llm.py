@@ -1,0 +1,281 @@
+"""Strict reader for Linden Binary Mesh (.llm) files.
+
+The reader implements the documented little-endian base-mesh and LOD layouts.
+It preserves source-space data and packed SL skin weights; it does not guess
+skeleton expansion order or coordinate-system conversions.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import math
+import struct
+from typing import TypeAlias
+
+import numpy as np
+
+from core.asset.model import MeshAsset, MorphTarget
+
+LlmSource: TypeAlias = bytes | bytearray | memoryview | str | Path
+MAGIC = b"Linden Binary Mesh 1.0"
+END_MORPHS = b"End Morphs"
+MAX_VERTICES = 2_000_000
+MAX_FACES = 2_000_000
+MAX_MORPH_VERTICES = 2_000_000
+
+
+class LlmFormatError(ValueError):
+    """Malformed, truncated, or unsupported Linden Binary Mesh data."""
+
+
+@dataclass(frozen=True)
+class LlmMorphVertex:
+    vertex_index: int
+    coord: tuple[float, float, float]
+    normal: tuple[float, float, float]
+    binormal: tuple[float, float, float]
+    tex_coord: tuple[float, float]
+
+
+@dataclass(frozen=True)
+class LlmMorph:
+    name: str
+    vertices: tuple[LlmMorphVertex, ...]
+
+
+@dataclass(frozen=True)
+class LlmMesh:
+    is_lod: bool
+    has_weights: bool
+    has_detail_tex_coords: bool
+    position: tuple[float, float, float]
+    rotation_angles: tuple[float, float, float]
+    rotation_order: int
+    scale: tuple[float, float, float]
+    positions: np.ndarray | None
+    normals: np.ndarray | None
+    binormals: np.ndarray | None
+    tex_coords: np.ndarray | None
+    detail_tex_coords: np.ndarray | None
+    packed_weights: np.ndarray | None
+    faces: np.ndarray
+    skin_joints: tuple[str, ...]
+    morphs: tuple[LlmMorph, ...]
+    vertex_remaps: tuple[tuple[int, int], ...]
+    trailing_bytes: int = 0
+
+    def to_mesh_asset(self, name: str = "Linden Mesh") -> MeshAsset:
+        if self.is_lod or self.positions is None or self.tex_coords is None:
+            raise LlmFormatError("Only a base LLM mesh can be converted to MeshAsset")
+        deltas: dict[str, MorphTarget] = {}
+        for morph in self.morphs:
+            array = np.zeros_like(self.positions)
+            for item in morph.vertices:
+                array[item.vertex_index] += np.asarray(item.coord, dtype=np.float64)
+            deltas[morph.name] = MorphTarget(morph.name, array)
+        asset = MeshAsset(
+            name=name,
+            positions=self.positions.copy(),
+            faces=self.faces.copy(),
+            uvs=self.tex_coords.copy(),
+            morphs=deltas,
+        )
+        asset.metadata.update({
+            "format": "Linden Binary Mesh 1.0",
+            "llm_is_lod": False,
+            "llm_position": self.position,
+            "llm_rotation_angles": self.rotation_angles,
+            "llm_rotation_order": self.rotation_order,
+            "llm_scale": self.scale,
+            "llm_normals": self.normals.copy() if self.normals is not None else None,
+            "llm_binormals": self.binormals.copy() if self.binormals is not None else None,
+            "llm_detail_tex_coords": self.detail_tex_coords.copy() if self.detail_tex_coords is not None else None,
+            "llm_packed_weights": self.packed_weights.copy() if self.packed_weights is not None else None,
+            "llm_skin_joints": self.skin_joints,
+            "llm_morph_records": self.morphs,
+            "llm_vertex_remaps": self.vertex_remaps,
+        })
+        return asset
+
+
+class _Reader:
+    def __init__(self, data: bytes):
+        self.data = data
+        self.offset = 0
+
+    def read(self, size: int, field: str) -> bytes:
+        if size < 0 or self.offset + size > len(self.data):
+            raise LlmFormatError(
+                f"Truncated LLM while reading {field} at byte {self.offset} "
+                f"(need {size}, have {len(self.data) - self.offset})"
+            )
+        value = self.data[self.offset:self.offset + size]
+        self.offset += size
+        return value
+
+    def unpack(self, fmt: str, field: str):
+        size = struct.calcsize(fmt)
+        try:
+            return struct.unpack(fmt, self.read(size, field))
+        except struct.error as exc:
+            raise LlmFormatError(f"Invalid {field}") from exc
+
+    def u8(self, field: str) -> int:
+        return self.unpack("<B", field)[0]
+
+    def u16(self, field: str) -> int:
+        return self.unpack("<H", field)[0]
+
+    def s16_array(self, count: int, field: str) -> np.ndarray:
+        raw = self.read(count * 2, field)
+        return np.frombuffer(raw, dtype="<i2").astype(np.int64)
+
+    def f32_array(self, count: int, field: str) -> np.ndarray:
+        raw = self.read(count * 4, field)
+        result = np.frombuffer(raw, dtype="<f4").astype(np.float64)
+        if not np.all(np.isfinite(result)):
+            raise LlmFormatError(f"{field} contains NaN or infinity")
+        return result
+
+    def fixed_string(self, size: int, field: str) -> str:
+        raw = self.read(size, field)
+        raw = raw.split(b"\\0", 1)[0]
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise LlmFormatError(f"{field} is not valid UTF-8") from exc
+
+
+def _source_bytes(source: LlmSource) -> bytes:
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        return bytes(source)
+    return Path(source).read_bytes()
+
+
+def _vec3(reader: _Reader, count: int, field: str) -> np.ndarray:
+    return reader.f32_array(count * 3, field).reshape(count, 3)
+
+
+def _read_faces(reader: _Reader, count: int, vertex_count: int | None) -> np.ndarray:
+    if count > MAX_FACES:
+        raise LlmFormatError(f"Face count exceeds safety limit: {count}")
+    values = reader.s16_array(count * 3, "face indices").reshape(count, 3)
+    if values.size and values.min() < 0:
+        raise LlmFormatError("LLM face contains a negative vertex index")
+    if vertex_count is not None and values.size and values.max() >= vertex_count:
+        raise LlmFormatError("LLM face references a vertex outside the base mesh")
+    return values
+
+
+def parse_llm(source: LlmSource, *, is_lod: bool = False) -> LlmMesh:
+    """Parse a Linden .llm base mesh or LOD mesh.
+
+    LOD files contain only face references and are intentionally not expanded
+    into standalone vertex geometry.
+    """
+    data = _source_bytes(source)
+    reader = _Reader(data)
+    if reader.read(24, "magic") != MAGIC.ljust(24, b" "):
+        raise LlmFormatError("Invalid LLM magic/version header")
+
+    has_weights = bool(reader.u8("hasWeights"))
+    has_detail = bool(reader.u8("hasDetailTexCoords"))
+    position = tuple(reader.f32_array(3, "mesh position").tolist())
+    rotation = tuple(reader.f32_array(3, "mesh rotation").tolist())
+    rotation_order = reader.u8("rotation order")
+    scale = tuple(reader.f32_array(3, "mesh scale").tolist())
+
+    positions = normals = binormals = tex_coords = detail_coords = packed_weights = None
+    if not is_lod:
+        vertex_count = reader.u16("vertex count")
+        if vertex_count > MAX_VERTICES:
+            raise LlmFormatError(f"Vertex count exceeds safety limit: {vertex_count}")
+        positions = _vec3(reader, vertex_count, "base coordinates")
+        normals = _vec3(reader, vertex_count, "base normals")
+        binormals = _vec3(reader, vertex_count, "base binormals")
+        tex_coords = reader.f32_array(vertex_count * 2, "base texture coordinates").reshape(vertex_count, 2)
+        if has_detail:
+            detail_coords = reader.f32_array(vertex_count * 2, "detail texture coordinates").reshape(vertex_count, 2)
+        if has_weights:
+            packed_weights = reader.f32_array(vertex_count, "packed skin weights")
+        face_count = reader.u16("face count")
+        faces = _read_faces(reader, face_count, vertex_count)
+    else:
+        face_count = reader.u16("LOD face count")
+        faces = _read_faces(reader, face_count, None)
+
+    skin_joints: tuple[str, ...] = ()
+    if has_weights:
+        joint_count = reader.u16("skin joint count")
+        if is_lod and joint_count != 0:
+            raise LlmFormatError("LOD mesh skin joint count must be zero")
+        if joint_count > 4096:
+            raise LlmFormatError(f"Skin joint count exceeds safety limit: {joint_count}")
+        skin_joints = tuple(reader.fixed_string(64, f"skin joint name {i}") for i in range(joint_count))
+
+    morphs: list[LlmMorph] = []
+    while True:
+        if len(data) - reader.offset < 64:
+            raise LlmFormatError("Missing 64-byte End Morphs sentinel")
+        name = reader.fixed_string(64, "morph name")
+        if name == "End Morphs":
+            break
+        if is_lod:
+            raise LlmFormatError("LOD mesh unexpectedly contains morph records")
+        count = reader.unpack("<i", f"{name} morph vertex count")[0]
+        if count < 0 or count > MAX_MORPH_VERTICES:
+            raise LlmFormatError(f"Morph {name!r} has invalid vertex count {count}")
+        if positions is None or count > len(positions):
+            raise LlmFormatError(f"Morph {name!r} has more records than base vertices")
+        records = []
+        seen_indices: set[int] = set()
+        for _ in range(count):
+            index = reader.unpack("<I", f"{name} vertex index")[0]
+            if index >= len(positions):
+                raise LlmFormatError(f"Morph {name!r} references vertex {index} outside base mesh")
+            if index in seen_indices:
+                raise LlmFormatError(f"Morph {name!r} repeats vertex index {index}")
+            seen_indices.add(index)
+            coord = tuple(reader.f32_array(3, f"{name} coordinate delta").tolist())
+            normal = tuple(reader.f32_array(3, f"{name} normal delta").tolist())
+            binormal = tuple(reader.f32_array(3, f"{name} binormal delta").tolist())
+            uv = tuple(reader.f32_array(2, f"{name} UV delta").tolist())
+            records.append(LlmMorphVertex(index, coord, normal, binormal, uv))
+        morphs.append(LlmMorph(name, tuple(records)))
+
+    remaps: list[tuple[int, int]] = []
+    if len(data) - reader.offset >= 4:
+        remap_count = reader.unpack("<i", "vertex remap count")[0]
+        if remap_count < 0 or remap_count > MAX_VERTICES * 4:
+            raise LlmFormatError(f"Invalid vertex remap count: {remap_count}")
+        for _ in range(remap_count):
+            source_index, destination_index = reader.unpack("<ii", "vertex remap")
+            if source_index < 0 or destination_index < 0:
+                raise LlmFormatError("Vertex remap indices cannot be negative")
+            remaps.append((source_index, destination_index))
+    trailing = len(data) - reader.offset
+    if trailing:
+        raise LlmFormatError(f"Unexpected trailing data after LLM remaps: {trailing} bytes")
+
+    if is_lod and remaps:
+        raise LlmFormatError("LOD mesh remap count must be zero")
+    return LlmMesh(
+        is_lod=is_lod,
+        has_weights=has_weights,
+        has_detail_tex_coords=has_detail,
+        position=position,
+        rotation_angles=rotation,
+        rotation_order=rotation_order,
+        scale=scale,
+        positions=positions,
+        normals=normals,
+        binormals=binormals,
+        tex_coords=tex_coords,
+        detail_tex_coords=detail_coords,
+        packed_weights=packed_weights,
+        faces=faces,
+        skin_joints=skin_joints,
+        morphs=tuple(morphs),
+        vertex_remaps=tuple(remaps),
+        trailing_bytes=trailing,
+    )
