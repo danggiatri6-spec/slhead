@@ -6,6 +6,7 @@ matching importer: one geometry, one skin controller, UV set 0 and a joint tree.
 from __future__ import annotations
 
 from pathlib import Path
+from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -67,8 +68,9 @@ def export_dae(asset: MeshAsset, path: str | Path) -> Path:
     contributor = _add(asset_node, "contributor")
     authoring = _add(contributor, "authoring_tool")
     authoring.text = "SLHead Studio"
-    _add(asset_node, "created").text = "2026-12-06T00:00:00Z"
-    _add(asset_node, "modified").text = "2026-12-06T00:00:00Z"
+    timestamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    _add(asset_node, "created").text = timestamp
+    _add(asset_node, "modified").text = timestamp
     unit = _add(asset_node, "unit", {"name": "meter", "meter": "1"})
     _add(asset_node, "up_axis").text = "Y_UP"
 
