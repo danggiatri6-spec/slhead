@@ -300,8 +300,24 @@ def deform_linden_llm_mesh_appearance(
     resolution = resolve_linden_morph_bindings(
         definition, {mesh_file: llm_mesh},
     )
+    driven_parameter_ids = {
+        driven.parameter_id
+        for parameter in definition.parameters
+        if parameter.kind == "driver"
+        for driven in parameter.driven_parameters
+    }
+    optional_driven_morphs = {
+        (parameter.mesh_file, parameter.name)
+        for parameter in definition.parameters
+        if parameter.kind == "morph" and parameter.parameter_id in driven_parameter_ids
+    }
+    # Viewer driver targets may be declared in avatar_lad for this mesh even
+    # when the base LLM intentionally has no vertex Morph record for them.
+    # Such absent driven targets are no-ops; missing directly editable Morphs
+    # remain hard errors because silently dropping them would break sliders.
     missing_for_mesh = [
-        item for item in resolution.missing_morphs if item[0] == mesh_file
+        item for item in resolution.missing_morphs
+        if item[0] == mesh_file and (item[0], item[1]) not in optional_driven_morphs
     ]
     if missing_for_mesh:
         details = ", ".join(f"{mesh}:{morph}" for mesh, morph in missing_for_mesh)
