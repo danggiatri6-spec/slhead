@@ -14,7 +14,7 @@ from typing import TypeAlias
 
 import numpy as np
 
-from core.asset.model import MeshAsset, MorphTarget, SkinWeights
+from core.asset.model import MeshAsset, SparseMorphTarget, SkinWeights
 
 LlmSource: TypeAlias = bytes | bytearray | memoryview | str | Path
 MAGIC = b"Linden Binary Mesh 1.0"
