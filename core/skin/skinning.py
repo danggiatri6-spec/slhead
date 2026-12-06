@@ -130,3 +130,59 @@ def deform_with_skin_matrices(
     if not np.all(np.isfinite(output)):
         raise SkinningError("Skinning produced NaN or infinity")
     return output
+
+
+def deform_with_linden_packed_weights(
+    positions: np.ndarray,
+    packed_weights: np.ndarray,
+    palette_matrices: list[tuple[float, ...] | np.ndarray]
+    | tuple[tuple[float, ...] | np.ndarray, ...],
+) -> np.ndarray:
+    """Skin native LLM positions using the Viewer packed scalar convention.
+
+    The integer part is a zero-based index into the Viewer render palette.
+    Its fractional part linearly interpolates that matrix with the next slot.
+    Unlike conventional SkinWeights, packed value 0.0 is a valid reference to
+    palette slot zero, not an unweighted vertex.
+    """
+    source = np.asarray(positions, dtype=np.float64)
+    packed = np.asarray(packed_weights, dtype=np.float64).reshape(-1)
+    if source.ndim != 2 or source.shape[1] != 3:
+        raise SkinningError("LLM positions must have shape (vertex_count, 3)")
+    if len(packed) != len(source):
+        raise SkinningError("Packed LLM weights must match the vertex count")
+    if not np.isfinite(source).all() or not np.isfinite(packed).all():
+        raise SkinningError("LLM positions or packed weights contain NaN or infinity")
+    if np.any(packed < 0.0):
+        raise SkinningError("Packed LLM weights cannot be negative")
+    if not palette_matrices:
+        raise SkinningError("Viewer joint palette cannot be empty")
+
+    matrices = [
+        _matrix4(values, label=f"Viewer palette matrix {index}")
+        for index, values in enumerate(palette_matrices)
+    ]
+    homogeneous = np.concatenate(
+        [source, np.ones((len(source), 1), dtype=np.float64)], axis=1
+    )
+    output = np.empty_like(source)
+    for vertex, packed_value in enumerate(packed):
+        first = int(np.floor(packed_value))
+        fraction = float(packed_value - first)
+        if first >= len(matrices):
+            raise SkinningError(
+                f"Vertex {vertex} packed palette index {first} exceeds "
+                f"palette size {len(matrices)}"
+            )
+        matrix = matrices[first]
+        if fraction > 1e-7:
+            if first + 1 >= len(matrices):
+                raise SkinningError(
+                    f"Vertex {vertex} interpolates beyond the Viewer palette"
+                )
+            matrix = (1.0 - fraction) * matrix + fraction * matrices[first + 1]
+        output[vertex] = (matrix @ homogeneous[vertex])[:3]
+
+    if not np.isfinite(output).all():
+        raise SkinningError("Native LLM skinning produced NaN or infinity")
+    return output
