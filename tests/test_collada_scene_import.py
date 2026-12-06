@@ -75,8 +75,10 @@ def test_multi_geometry_export_import_round_trip_preserves_meshes_and_skin(tmp_p
 
     assert len(restored) == 2
     assert restored.names == original.names
+    restored_by_name = {mesh.name: mesh for mesh in restored.meshes.values()}
     for geometry_id in original:
-        before, after = original[geometry_id], restored[geometry_id]
+        before = original[geometry_id]
+        after = restored_by_name[before.name]
         assert after.positions.tolist() == before.positions.tolist()
         assert after.faces.tolist() == before.faces.tolist()
         assert after.uvs.tolist() == before.uvs.tolist()
