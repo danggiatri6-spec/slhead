@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 import numpy as np
 
+from .model import SkinWeights
+
 
 @dataclass(frozen=True)
 class BoneHeatResult:
@@ -20,6 +22,9 @@ class BoneHeatResult:
 
     def as_lists(self) -> list[list[tuple[int, float]]]:
         return [list(row) for row in self.vertex_influences]
+
+    def to_skin_weights(self) -> SkinWeights:
+        return SkinWeights(self.joint_names, self.as_lists())
 
 
 def _cotangent_edge_weights(positions: np.ndarray, faces: np.ndarray, *, epsilon: float):
