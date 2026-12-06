@@ -24,6 +24,8 @@ def validate_asset(asset: MeshAsset) -> ValidationReport:
         report.warnings.append("Mesh has no UV set 0")
     elif not asset.uvs.size:
         report.errors.append("UV set 0 is empty")
+    elif asset.face_uv_indices is None:
+        report.warnings.append("UV coordinates exist but per-face-corner UV indices are missing; seam-safe export is not possible")
     if asset.skin is None:
         report.warnings.append("Mesh has no skin controller; it is not a rigged mesh")
     else:
