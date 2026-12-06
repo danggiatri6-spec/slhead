@@ -1,27 +1,36 @@
 """Integration of pinned Linden avatar_lad metadata with native head Morphs."""
 import os
 
+import numpy as np
 import pytest
 
 from core.sl.avatar_lad_xml import parse_linden_avatar_lad
 from core.sl.llm import parse_llm
+from core.sl.morph_binding import (
+    apply_linden_morph_parameters,
+    resolve_linden_morph_bindings,
+)
 from core.sl.skeleton_xml import parse_linden_skeleton
-from core.sl.skin_weights import build_linden_expanded_joint_pairs
-from core.sl.morph_binding import (\n    apply_linden_morph_parameters, resolve_linden_morph_bindings,\n)
+
+
+def _official_assets():
+    lad_path = os.environ.get("SLHEAD_OFFICIAL_AVATAR_LAD")
+    llm_path = os.environ.get("SLHEAD_OFFICIAL_HEAD_LLM")
+    skeleton_path = os.environ.get("SLHEAD_OFFICIAL_SKELETON")
+    if not lad_path or not llm_path or not skeleton_path:
+        pytest.skip("Pinned official Viewer assets are not configured")
+    return (
+        parse_linden_avatar_lad(lad_path),
+        parse_llm(llm_path),
+        parse_linden_skeleton(skeleton_path),
+    )
 
 
 def test_official_avatar_lad_parameters_resolve_to_official_head_morphs():
-    lad_path = os.environ.get("SLHEAD_OFFICIAL_AVATAR_LAD")
-    llm_path = os.environ.get("SLHEAD_OFFICIAL_HEAD_LLM")
-    if not lad_path or not llm_path:
-        pytest.skip("Pinned official Viewer assets are not configured")
-
-    definition = parse_linden_avatar_lad(lad_path)
-    head = parse_llm(llm_path)
+    definition, head, _skeleton = _official_assets()
     resolution = resolve_linden_morph_bindings(
         definition, {"avatar_head.llm": head}
     )
-
     names = {binding.parameter_name for binding in resolution.bindings}
     assert "Big_Brow" in names
     assert "Big_Ears" in names
@@ -31,23 +40,32 @@ def test_official_avatar_lad_parameters_resolve_to_official_head_morphs():
                for binding in resolution.bindings)
 
 
+def test_official_head_weights_decode_from_skeleton_and_build_asset():
+    _definition, head, skeleton = _official_assets()
+    assert set(head.skin_joints) == {"mHead", "mNeck"}
+    skin = head.to_skin_weights_from_skeleton(skeleton)
+    assert skin.validate(len(head.positions)) == []
+    assert any(len(row) == 2 for row in skin.vertex_influences)
+
+    asset = head.to_mesh_asset(
+        "official head",
+        expanded_joint_pairs=__import__(
+            "core.sl.skin_weights", fromlist=["build_linden_expanded_joint_pairs"]
+        ).build_linden_expanded_joint_pairs(skeleton, head.skin_joints),
+    )
+    assert asset.skin is not None
+    assert asset.skin.validate(len(asset.positions)) == []
+
 
 def test_official_head_slider_value_deforms_real_head_vertices():
-    import numpy as np
-
-    lad_path = os.environ.get("SLHEAD_OFFICIAL_AVATAR_LAD")
-    llm_path = os.environ.get("SLHEAD_OFFICIAL_HEAD_LLM")
-    if not lad_path or not llm_path:
-        pytest.skip("Pinned official Viewer assets are not configured")
-
-    definition = parse_linden_avatar_lad(lad_path)
-    head = parse_llm(llm_path)
-    resolution = resolve_linden_morph_bindings(definition, {"avatar_head.llm": head})
-    skeleton_path = os.environ.get("SLHEAD_OFFICIAL_SKELETON")
-    if not skeleton_path:
-        pytest.skip("Pinned official Viewer skeleton is not configured")
-    skeleton = parse_linden_skeleton(skeleton_path)
-    asset = head.to_mesh_asset("official head", expanded_joint_pairs=build_linden_expanded_joint_pairs(skeleton, head.skin_joints))
+    definition, head, skeleton = _official_assets()
+    resolution = resolve_linden_morph_bindings(
+        definition, {"avatar_head.llm": head}
+    )
+    pairs = __import__(
+        "core.sl.skin_weights", fromlist=["build_linden_expanded_joint_pairs"]
+    ).build_linden_expanded_joint_pairs(skeleton, head.skin_joints)
+    asset = head.to_mesh_asset("official head", expanded_joint_pairs=pairs)
     bindings = resolution.by_mesh["avatar_head.llm"]
 
     neutral = apply_linden_morph_parameters(
