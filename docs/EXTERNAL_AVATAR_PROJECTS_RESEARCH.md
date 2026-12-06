@@ -244,3 +244,6 @@ Mesh-context handling is also explicit in the unified evaluator: volume morph en
 
 
 SLHead now exposes evaluate_linden_mesh_appearance as a per-mesh orchestration entry point: it resolves driver values once, applies the bound native vertex Morphs to a fresh position array, and returns the matching skeleton and collision-volume transforms for the same mesh context. It is the first shared domain-engine entry point suitable for both desktop and cloud front ends; UI integration and real Viewer parity tests remain separate work.
+
+
+The unified engine's regression fixture uses a half-weight skeleton scale and half-weight volume morph. Its expected collision-volume scale therefore includes half of each contribution, not the full slider deltas.
