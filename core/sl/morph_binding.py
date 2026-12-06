@@ -371,16 +371,22 @@ def deform_linden_scene_appearance_from_skeleton(
         )
         raise ValueError(f"Missing LLM Morph records required by avatar_lad: {details}")
 
+    normalized_llm_meshes = {
+        PurePosixPath(key.replace("\\", "/")).name: mesh
+        for key, mesh in llm_meshes.items()
+    }
     results: dict[str, np.ndarray] = {}
     seen_files: set[str] = set()
     for geometry_id, asset in scene.meshes.items():
-        mesh_file = str(asset.metadata.get("mesh_file", asset.name))
+        mesh_file = PurePosixPath(
+            str(asset.metadata.get("mesh_file", asset.name)).replace("\\", "/")
+        ).name
         if mesh_file in seen_files:
             raise ValueError(
                 f"Multiple scene meshes map to avatar mesh file {mesh_file!r}"
             )
         seen_files.add(mesh_file)
-        llm_mesh = llm_meshes.get(mesh_file)
+        llm_mesh = normalized_llm_meshes.get(mesh_file)
         if llm_mesh is None:
             raise ValueError(f"No decoded LLM supplied for scene mesh {mesh_file!r}")
         bindings = resolution.by_mesh.get(mesh_file, ())
