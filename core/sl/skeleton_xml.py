@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
 import math
+import math
 import xml.etree.ElementTree as ET
 
 Vector3: TypeAlias = tuple[float, float, float]
@@ -27,6 +28,8 @@ def _vector3(value: str | None, *, field: str, default: Vector3 | None = None) -
     except ValueError as exc:
         raise ValueError(f"{field} contains a non-numeric value") from exc
     if not all(math.isfinite(item) for item in result):
+        raise ValueError(f"{field} contains NaN or infinity")
+    if not all(math.isfinite(value) for value in result):
         raise ValueError(f"{field} contains NaN or infinity")
     return result  # type: ignore[return-value]
 
@@ -73,6 +76,12 @@ class LindenSkeletonDefinition:
         names = set(self.bone_names)
         if len(names) != len(self.bones):
             errors.append("duplicate bone names")
+        volume_names = [volume.name for volume in self.collision_volumes]
+        if len(set(volume_names)) != len(volume_names):
+            errors.append("duplicate collision volume names")
+        for volume in self.collision_volumes:
+            if volume.parent_bone not in names:
+                errors.append(f"{volume.name}: unknown parent bone {volume.parent_bone!r}")
         for bone in self.bones:
             if bone.parent is not None and bone.parent not in names:
                 errors.append(f"{bone.name}: unknown parent {bone.parent!r}")
