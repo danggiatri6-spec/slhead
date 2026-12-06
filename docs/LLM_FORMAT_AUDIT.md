@@ -29,7 +29,7 @@ The test fetches the asset during CI; the binary asset is not copied into this r
 
 ## Deliberate limitations
 
-- Packed LLM weight floats are preserved exactly, but are not converted to `SkinWeights` yet. The viewer's joint expansion and weight interpretation must be replicated and validated against the skeleton before generating influences; guessing here would corrupt Bento deformation.
+- Packed LLM weights use a 1-based expanded joint-pair slot in the integer part and a fractional interpolation between the primary joint and its following child. The reader now decodes these into canonical `SkinWeights` when the caller supplies the explicit mesh-specific expanded joint-pair table. The official head integration test validates its `mNeck -> mHead` chain and normalized influences. Automatic expanded-table construction for arbitrary mesh/skeleton combinations remains future work.
 - LOD meshes preserve face indices but are not expanded into standalone geometry. The caller must supply the referenced base mesh and apply the viewer's shared-vertex/remap rules.
 - Source transform metadata is preserved without applying an unverified coordinate-system conversion.
 - Morph coordinate deltas are exposed as dense canonical deltas for the current mesh model. Normal, binormal and UV deltas remain available in the original sparse Morph records and are not yet evaluated by the preview pipeline.
