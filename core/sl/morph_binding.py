@@ -228,3 +228,49 @@ def deform_linden_mesh_appearance_from_skeleton(
         definition, llm_meshes, assets, values, column_major_world,
         mesh_file=mesh_file, sex=sex,
     )
+
+
+def deform_linden_llm_mesh_appearance(
+    definition: LindenAvatarDefinition,
+    skeleton,
+    llm_meshes: Mapping[str, LlmMesh],
+    assets: Mapping[str, MeshAsset],
+    values: Mapping[int | str, float],
+    *,
+    mesh_file: str,
+    sex: str = "both",
+) -> np.ndarray:
+    """Evaluate and skin a native Linden LLM mesh using Viewer pivot rules.
+
+    Unlike the COLLADA path, native LLM files do not provide inverse-bind
+    matrices. This path builds Viewer-style final skin matrices from the
+    evaluated Linden joint world matrices and cumulative SUPPORT_BASE pivots,
+    applies real LLM Morphs, then skins the weighted mesh.
+    """
+    from core.skin.skinning import deform_with_skin_matrices
+    from .appearance_distortion import resolve_linden_effective_parameter_values
+    from .skeletal_distortion import evaluate_linden_skeleton_parameters
+    from .joint_transforms import evaluate_linden_joint_world_transforms
+    from .skin_matrices import build_linden_skinning_matrices
+
+    asset = assets.get(mesh_file)
+    llm_mesh = llm_meshes.get(mesh_file)
+    if asset is None:
+        raise ValueError(f"No MeshAsset supplied for Linden mesh {mesh_file!r}")
+    if llm_mesh is None:
+        raise ValueError(f"No decoded LLM supplied for Linden mesh {mesh_file!r}")
+    if asset.skin is None:
+        raise ValueError(f"Linden mesh {mesh_file!r} has no decoded skin weights")
+
+    effective = resolve_linden_effective_parameter_values(definition, values)
+    local = evaluate_linden_skeleton_parameters(
+        definition, skeleton, effective, sex=sex, mesh_file=mesh_file,
+    )
+    world = evaluate_linden_joint_world_transforms(skeleton, local.joints)
+    final_matrices = build_linden_skinning_matrices(
+        skeleton, world, asset.skin.joint_names,
+    )
+    morphed = apply_linden_appearance_morphs(
+        definition, llm_meshes, assets, effective, sex=sex,
+    ).get(mesh_file, asset.positions.copy())
+    return deform_with_skin_matrices(asset, final_matrices, positions=morphed)
