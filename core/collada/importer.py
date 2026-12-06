@@ -33,9 +33,21 @@ def _floats(element: ET.Element | None) -> list[float]:
     if element is None or element.text is None:
         return []
     try:
-        return [float(value) for value in element.text.split()]
+        values = [float(value) for value in element.text.split()]
     except ValueError as exc:
         raise ColladaImportError("Invalid numeric array in DAE") from exc
+    if not np.isfinite(values).all():
+        raise ColladaImportError("Numeric arrays in DAE must contain only finite values")
+    return values
+
+
+def _integers(element: ET.Element | None, field: str) -> list[int]:
+    if element is None or element.text is None:
+        raise ColladaImportError(f"Missing {field} integer stream")
+    try:
+        return [int(value) for value in element.text.split()]
+    except ValueError as exc:
+        raise ColladaImportError(f"Invalid integer in {field} stream") from exc
 
 
 def _resolve_source(mesh: ET.Element, source_id: str) -> tuple[list[float], int]:
@@ -185,11 +197,31 @@ def _joint_bind_transform(node: ET.Element) -> tuple[float, ...]:
     return tuple(result.T.reshape(-1).tolist())
 
 
-def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeights, tuple[float, ...] | None] | None:
+def _parse_skin(
+    root: ET.Element,
+    vertex_count: int,
+    geometry_id: str | None = None,
+) -> tuple[Skeleton, SkinWeights, tuple[float, ...] | None] | None:
     controllers = [e for e in root.iter() if _tag(e) == "controller"]
     if not controllers:
         return None
-    skin_element = _first(controllers[0], "skin")
+    matching: list[ET.Element] = []
+    for controller in controllers:
+        skin = _first(controller, "skin")
+        if skin is None:
+            continue
+        source = skin.get("source", "").lstrip("#")
+        if geometry_id is None or source == geometry_id:
+            matching.append(controller)
+    if len(matching) > 1:
+        raise ColladaImportError(
+            f"Multiple skin controllers target geometry {geometry_id!r}; refusing ambiguous binding"
+        )
+    if not matching:
+        if geometry_id is not None:
+            return None
+        matching = controllers[:1]
+    skin_element = _first(matching[0], "skin")
     if skin_element is None:
         return None
 
@@ -268,8 +300,10 @@ def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeig
     vcount_element, v_element = _first(weights_element, "vcount"), _first(weights_element, "v")
     if vcount_element is None or v_element is None:
         raise ColladaImportError("vertex_weights lacks vcount or v")
-    vcount = [int(x) for x in (vcount_element.text or "").split()]
-    v = [int(x) for x in (v_element.text or "").split()]
+    vcount = _integers(vcount_element, "vertex_weights/vcount")
+    v = _integers(v_element, "vertex_weights/v")
+    if any(count < 0 for count in vcount):
+        raise ColladaImportError("vertex_weights/vcount cannot contain negative values")
     if len(vcount) != vertex_count:
         raise ColladaImportError(f"Skin vertex count {len(vcount)} != geometry vertices {vertex_count}")
     if sum(vcount) * tuple_width != len(v):
@@ -342,7 +376,12 @@ def _parse_skin(root: ET.Element, vertex_count: int) -> tuple[Skeleton, SkinWeig
 
 
 def import_dae(path: str | Path) -> MeshAsset:
-    """Import the first geometry and first skin controller from a COLLADA file."""
+    """Import the first geometry and its matching skin controller from COLLADA.
+
+    Multi-geometry scene assembly is not yet implemented. When a file contains
+    several controllers, only the controller whose skin source references the
+    selected geometry is considered; unrelated controllers are never attached.
+    """
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError) as exc:
@@ -350,9 +389,11 @@ def import_dae(path: str | Path) -> MeshAsset:
     if _tag(root) != "COLLADA":
         raise ColladaImportError("File root is not COLLADA")
     name, positions, faces, uvs, face_uv_indices, geometry_count = _parse_geometry(root)
-    parsed_skin = _parse_skin(root, len(positions))
+    first_geometry = next((e for e in root.iter() if _tag(e) == "geometry"), None)
+    geometry_id = first_geometry.get("id") if first_geometry is not None else None
+    parsed_skin = _parse_skin(root, len(positions), geometry_id)
     skeleton, skin, bind_shape_matrix = parsed_skin if parsed_skin else (Skeleton(), None, None)
     return MeshAsset(name, positions, faces, uvs, skeleton, skin,
                      metadata={"geometry_count": geometry_count, "source_format": "COLLADA",
-                               "import_scope": "first geometry; triangles/polylist; first skin controller"},
+                               "import_scope": "first geometry; triangles/polylist; matching skin controller"},
                      face_uv_indices=face_uv_indices, bind_shape_matrix=bind_shape_matrix)
