@@ -4,7 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Mapping
+import math
 
+import numpy as np
+
+from core.asset.model import MeshAsset
 from .avatar_lad_xml import LindenAvatarDefinition
 from .llm import LlmMesh
 
@@ -83,3 +87,36 @@ def resolve_linden_morph_bindings(
         missing_meshes=tuple(missing_meshes),
         missing_morphs=tuple(missing_morphs),
     )
+
+
+
+def apply_linden_morph_parameters(
+    asset: MeshAsset,
+    bindings: tuple[LindenMorphBinding, ...] | list[LindenMorphBinding],
+    values: Mapping[int | str, float],
+    *,
+    mesh_file: str,
+) -> np.ndarray:
+    """Evaluate direct Linden visual parameters against one mesh's real Morphs.
+
+    Values may be keyed by visual-parameter ID or parameter name. Omitted
+    values use the XML default; supplied values are clamped to the parameter
+    range. Driver-parameter curves and volume morphs are intentionally not
+    evaluated by this direct-morph function.
+    """
+    morph_weights: dict[str, float] = {}
+    for binding in bindings:
+        if binding.mesh_file != mesh_file:
+            continue
+        raw = values.get(binding.parameter_id, values.get(binding.parameter_name, binding.default))
+        amount = float(raw)
+        if not math.isfinite(amount):
+            raise ValueError(f"Visual parameter {binding.parameter_name!r} is not finite")
+        amount = min(binding.maximum, max(binding.minimum, amount))
+        if binding.morph_name not in asset.morphs:
+            raise KeyError(
+                f"Mesh {mesh_file!r} has no Morph {binding.morph_name!r} "
+                f"required by visual parameter {binding.parameter_name!r}"
+            )
+        morph_weights[binding.morph_name] = amount
+    return asset.apply_morphs(morph_weights)
