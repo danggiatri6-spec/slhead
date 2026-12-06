@@ -110,3 +110,38 @@ def test_reject_non_finite_float_data():
     data[position_offset:position_offset + 4] = struct.pack("<f", float("nan"))
     with pytest.raises(LlmFormatError, match="NaN or infinity"):
         parse_llm(bytes(data))
+
+
+
+def test_decode_linden_packed_weights_into_two_joint_influences():
+    parsed = parse_llm(make_base_llm(has_weights=True))
+    # Integer part is a 1-based slot; fraction blends to that slot's child.
+    parsed = parsed.__class__(
+        **{**parsed.__dict__, "packed_weights": np.array([1.25, 1.5, 2.0])}
+    )
+    skin = parsed.to_skin_weights((("mRoot", "mHead"), ("mHead", None)))
+    assert skin.joint_names == ("mRoot", "mHead")
+    assert skin.vertex_influences == [
+        [(0, 0.75), (1, 0.25)],
+        [(0, 0.5), (1, 0.5)],
+        [(1, 1.0)],
+    ]
+    assert skin.validate(3) == []
+
+
+def test_reject_linden_weight_interpolation_past_terminal_joint():
+    parsed = parse_llm(make_base_llm(has_weights=True))
+    parsed = parsed.__class__(
+        **{**parsed.__dict__, "packed_weights": np.array([2.25, 2.0, 2.0])}
+    )
+    with pytest.raises(LlmFormatError, match="terminal joint"):
+        parsed.to_skin_weights((("mRoot", "mHead"), ("mHead", None)))
+
+
+def test_reject_linden_weight_slot_outside_expanded_joint_table():
+    parsed = parse_llm(make_base_llm(has_weights=True))
+    parsed = parsed.__class__(
+        **{**parsed.__dict__, "packed_weights": np.array([3.0, 2.0, 2.0])}
+    )
+    with pytest.raises(LlmFormatError, match="outside the expanded table"):
+        parsed.to_skin_weights((("mRoot", "mHead"), ("mHead", None)))
