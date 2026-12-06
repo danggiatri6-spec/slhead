@@ -123,3 +123,33 @@ volume world transforms. Tests cover parent translation, rotation, scale,
 volume morph position, and inherited local volume scale. This remains a
 base-pose hierarchy evaluator; collision-volume debug rendering and Viewer
 animation parity are not yet implemented.
+
+
+## Native LLM pivot skinning
+
+The Viewer does not skin native LLM vertices using a generic COLLADA inverse
+bind table. `LLAvatarJointMesh::totalSkinOffset()` sums `pivot` values for
+`SUPPORT_BASE` joints along the ancestry; `LLSkinJoint::setupSkinJoint()`
+stores the negative cumulative offset. `LLViewerJointMesh::uploadJointMatrices()`
+rotates that offset by the current joint matrix and adds it to the joint matrix
+translation.
+
+The standalone implementation now provides:
+
+- `core/sl/skin_matrices.py`: builds the pivot-adjusted final skin matrices
+  for the native LLM base-skeleton convention.
+- `core/skin/skinning.py::deform_with_skin_matrices()`: applies final matrices
+  directly without incorrectly requiring COLLADA inverse-bind matrices.
+- `core/sl/morph_binding.py::deform_linden_llm_mesh_appearance()`: resolves
+  drivers, evaluates skeleton offsets, builds Viewer-style pivot matrices,
+  applies actual LLM vertex Morphs, then skins the mesh.
+
+The implementation explicitly counts only `support="base"` pivots. Extended
+skeleton render-pair insertion and complete shader parity still require
+separate validation; the helper does not claim to solve arbitrary Bento
+extended-skeleton weighting yet.
+
+Pinned Viewer references:
+
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llappearance/llavatarjointmesh.cpp
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/llviewerjointmesh.cpp
