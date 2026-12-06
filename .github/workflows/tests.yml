@@ -26,6 +26,12 @@ jobs:
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_head.llm \
             --output /tmp/avatar_head.llm
+      - name: Download pinned official auxiliary avatar meshes
+        run: |
+          base=https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character
+          for mesh in avatar_eyelashes avatar_eye avatar_hair avatar_upper_body avatar_lower_body avatar_skirt; do
+            curl --fail --location --silent --show-error "$base/$mesh.llm" --output "/tmp/$mesh.llm"
+          done
       - name: Download pinned official avatar skeleton
         run: |
           curl --fail --location --silent --show-error \
@@ -45,6 +51,12 @@ jobs:
         env:
           SLHEAD_RUTH2_DAE: /tmp/Ruth2v4Head.dae
           SLHEAD_OFFICIAL_HEAD_LLM: /tmp/avatar_head.llm
+          SLHEAD_OFFICIAL_HAIR_LLM: /tmp/avatar_hair.llm
+          SLHEAD_OFFICIAL_EYELASHES_LLM: /tmp/avatar_eyelashes.llm
+          SLHEAD_OFFICIAL_EYE_LLM: /tmp/avatar_eye.llm
+          SLHEAD_OFFICIAL_UPPER_BODY_LLM: /tmp/avatar_upper_body.llm
+          SLHEAD_OFFICIAL_LOWER_BODY_LLM: /tmp/avatar_lower_body.llm
+          SLHEAD_OFFICIAL_SKIRT_LLM: /tmp/avatar_skirt.llm
           SLHEAD_OFFICIAL_AVATAR_LAD: /tmp/avatar_lad.xml
           SLHEAD_OFFICIAL_SKELETON: /tmp/avatar_skeleton.xml
           SLHEAD_BENTO_DAE: /tmp/bento_angel.dae
