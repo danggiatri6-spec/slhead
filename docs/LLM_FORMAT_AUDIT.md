@@ -42,3 +42,10 @@ The test fetches the asset during CI; the binary asset is not copied into this r
 3. Add normal/binormal/UV Morph evaluation to the mesh evaluation model.
 4. Connect `avatar_lad.xml` parameter IDs and driver curves to these real Morph records.
 5. Validate the resulting deformed head and exported DAE in Second Life.
+
+
+## Avatar parameter to real Morph evaluation
+
+`core/sl/morph_binding.py` resolves each `<param name>` in the official `avatar_lad.xml` to a same-named sparse Morph record in the declared `file_name` mesh. It exposes the Linden parameter ID, range, default, sex, wearable and edit group. `apply_linden_morph_parameters` applies direct visual-parameter values to canonical `MeshAsset` Morphs, clamps values to the XML range, uses defaults for omitted parameters, and returns deformed positions without mutating the base mesh. Driver curves and volume morphs remain explicitly outside this direct-morph evaluator.
+
+CI now downloads the pinned official `avatar_lad.xml` alongside `avatar_head.llm`, verifies that real head parameters such as `Big_Brow` and `Big_Ears` resolve to native Morph records, and verifies that changing `Big_Brow` changes actual head vertex positions.
