@@ -176,44 +176,40 @@ def evaluate_linden_collision_volume_transforms(
     mesh_file: str | None = None,
     sex: str = "both",
 ) -> dict[str, LindenCollisionVolumeTransform]:
-    """Evaluate collision volumes with Viewer-style inherited parent scaling.
+    """Evaluate collision volumes with the Viewer inheritScale() rule.
 
-    The Viewer marks collision-volume joints as inheritScale(). During skeletal
-    parameter setup their scale deformation is the collision volume's bind scale
-    multiplied component-wise by the parent bone's skeletal scale deformation.
-    Volume morph deltas are then applied additively at their visual parameter
-    weights. Parent offsets affect world placement through the hierarchy, not the
-    collision volume's local position.
+    Viewer collision-volume joints inherit the component-wise skeletal scale
+    deformation of their immediate parent bone. The inherited deformation is
+    the collision volume's bind scale multiplied by the parent's XML scale
+    deformation. Volume morph scale/position deltas are then added separately.
     """
-    joint_distortions = evaluate_linden_skeleton_distortions(
-        definition, values, sex=sex,
-    )
+    skeletal_scale_deltas: dict[str, Vector3] = {}
+    for parameter in definition.parameters:
+        if parameter.kind != "skeleton":
+            continue
+        if sex != "both" and parameter.sex not in ("both", sex):
+            continue
+        weight = _parameter_weight(parameter, values)
+        for bone in parameter.skeleton_bone_deltas:
+            previous = skeletal_scale_deltas.get(bone.name, _ZERO)
+            skeletal_scale_deltas[bone.name] = _add_scaled(previous, bone.scale, weight)
+
     volume_morphs = evaluate_linden_volume_morphs(
         definition, values, mesh_file=mesh_file,
     )
     result: dict[str, LindenCollisionVolumeTransform] = {}
     for volume in skeleton.collision_volumes:
-        base_scale = volume.scale
-        base_position = volume.position
-        inherited = joint_distortions.get(volume.parent_bone)
-        if inherited is None:
-            inherited_scale_delta = _ZERO
-        else:
-            inherited_scale_delta = (
-                base_scale[0] * (inherited.scale[0] - 1.0),
-                base_scale[1] * (inherited.scale[1] - 1.0),
-                base_scale[2] * (inherited.scale[2] - 1.0),
-            )
-        morph = volume_morphs.get(volume.name)
-        morph_scale = morph.scale if morph else (0.0, 0.0, 0.0)
-        morph_position = morph.position if morph else (0.0, 0.0, 0.0)
-        result[volume.name] = LindenCollisionVolumeTransform(
-            _add_scaled(base_scale, inherited_scale_delta, 1.0 + 0.0),
-            _add_scaled(base_position, morph_position, 1.0),
+        parent_delta = skeletal_scale_deltas.get(volume.parent_bone, _ZERO)
+        inherited_delta = (
+            volume.scale[0] * parent_delta[0],
+            volume.scale[1] * parent_delta[1],
+            volume.scale[2] * parent_delta[2],
         )
-        if any(morph_scale):
-            current = result[volume.name]
-            result[volume.name] = LindenCollisionVolumeTransform(
-                _add_scaled(current.scale, morph_scale, 1.0), current.position
-            )
+        morph = volume_morphs.get(volume.name)
+        morph_scale = morph.scale if morph else _ZERO
+        morph_position = morph.position if morph else _ZERO
+        result[volume.name] = LindenCollisionVolumeTransform(
+            _add_scaled(_add_scaled(volume.scale, inherited_delta, 1.0), morph_scale, 1.0),
+            _add_scaled(volume.position, morph_position, 1.0),
+        )
     return result
