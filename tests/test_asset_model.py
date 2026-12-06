@@ -60,3 +60,35 @@ def test_sparse_morph_rejects_invalid_indices_deltas_and_nonfinite_weights():
     assert any("outside the base mesh" in error for error in validate_asset(mesh).errors)
     with pytest.raises(ValueError, match="finite"):
         mesh.apply_morphs({"outside": float("nan")})
+
+
+@pytest.mark.parametrize("bad_weight", [float("nan"), float("inf"), float("-inf")])
+def test_skin_weights_reject_non_finite_values(bad_weight):
+    skin = SkinWeights(("HEAD",), [[(0, bad_weight)]])
+    assert any("must be finite" in error for error in skin.validate(1))
+
+
+def test_skin_weights_reject_negative_joint_indices():
+    skin = SkinWeights(("HEAD", "NECK"), [[(-1, 1.0)]])
+    assert any("joint index out of range" in error for error in skin.validate(1))
+
+
+@pytest.mark.parametrize("kwargs,match", [
+    ({"positions": np.array([[np.nan, 0, 0]])}, "Positions must be finite"),
+    ({"uvs": np.array([[np.inf, 0]])}, "UVs must be finite"),
+    ({"bind_shape_matrix": (float("nan"),) + (0.0,) * 15}, "16 finite values"),
+])
+def test_mesh_rejects_non_finite_numeric_data(kwargs, match):
+    defaults = {
+        "name": "bad",
+        "positions": np.zeros((1, 3)),
+        "faces": np.empty((0, 3), dtype=int),
+    }
+    defaults.update(kwargs)
+    with pytest.raises(ValueError, match=match):
+        MeshAsset(**defaults)
+
+
+def test_dense_morph_rejects_non_finite_deltas():
+    with pytest.raises(ValueError, match="Morph deltas must be finite"):
+        MorphTarget("bad", np.array([[0.0, np.nan, 0.0]]))
