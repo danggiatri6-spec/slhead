@@ -158,3 +158,33 @@ This research does not claim that the external projects are interchangeable with
 ### Sparse Morph implementation landed in SLHead
 
 SLHead now has `SparseMorphTarget` in `core/asset/model.py`. It stores unique vertex indices and compact per-index XYZ deltas, validates finite values and index shape, and applies deltas only to affected vertices. The Linden `.llm` importer now coalesces sparse records and creates these sparse targets instead of allocating one dense XYZ array per Morph. This follows the sparse-target pattern observed in VRM Avatar Maker while preserving Linden's original vertex index space. Tests cover sparse deformation, non-mutation, invalid indices and non-finite weights.
+
+
+## VATs source and architecture findings
+
+The VATs repository is a standalone C++20 application. Its own documentation separates:
+- `core/`: plain C++ animation/rigging engine with no UI or renderer dependency.
+- `ui/`: Dear ImGui panels that call the host through an interface.
+- `app/`: SDL3 host and OpenGL scene renderer.
+
+It supports Second Life Bento animation, face controls, model rigging and rigged COLLADA export. Its public build instructions also expose a core-only test build (`VATS_BUILD_APP=OFF`), which is a useful architecture pattern for SLHead: keep the domain engine testable without a desktop window.
+
+Source: https://github.com/squeedledorf/viewport-avatar-toolset
+Repository overview and build layout were inspected on 2026-12-06. VATs is LGPL-2.1-only. The project is a reference and candidate for isolated module reuse; do not copy files into SLHead without retaining the applicable notices and meeting LGPL source/linking obligations.
+
+## Viewer-backed skeleton parameter behavior
+
+The Viewer implementation in `LLPolySkeletalDistortionInfo::parseXml` reads each `param_skeleton/bone` entry as a required scale deformation and an optional position offset. During initialization it resolves the named joint, stores its scale deformation, and propagates a derived scale deformation only to immediate child joints whose `inheritScale()` returns true. The default `LLAvatarJoint::inheritScale()` is false; collision-volume joints override it to true.
+
+At evaluation time, the Viewer applies the difference between the new effective parameter weight and the previously applied weight to the joint's scale and position. Therefore the runtime is differential/stateful, not a one-shot absolute replacement of a joint transform. SLHead's first evaluator computes deterministic transforms from the XML base pose and summed parameter contributions; it deliberately does not yet claim exact differential runtime parity or collision-volume inheritance. Those require explicit state and collision-volume modeling.
+
+Sources:
+- https://megapahit.org/viewer.git/tree/indra/llappearance/llpolyskeletaldistortion.cpp
+- https://megapahit.org/viewer.git/tree/indra/llappearance/llavatarjoint.h
+- https://wiki.secondlife.com/wiki/Avatar_lad.xml
+
+## SLHead implementation update
+
+- `avatar_lad_xml.py` preserves each skeleton bone's scale and optional offset vector in `LindenSkeletonBoneDelta`.
+- `core/sl/skeletal_distortion.py` evaluates direct skeleton parameters into local joint scale/position values, with finite-value validation, range clamping, missing-bone detection and sex filtering.
+- This is an initial deterministic evaluator. It does not yet implement collision-volume inheritance, the Viewer's incremental last-weight state, or the complete driver-to-skeleton-to-volume evaluation order.
