@@ -37,6 +37,11 @@ def test_native_llm_path_applies_morph_then_viewer_pivot_skinning():
           <param_morph/>
         </param>
       </mesh>
+      <mesh file_name="avatar_upper.llm">
+        <param id="3" name="Unloaded_Upper_Morph" value_min="0" value_max="1">
+          <param_morph/>
+        </param>
+      </mesh>
     </linden_avatar>""")
     skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="1">
       <bone name="mHead" pos="0 0 1" pivot="0 0 1" support="base"/>
