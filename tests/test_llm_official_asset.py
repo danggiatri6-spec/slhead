@@ -177,3 +177,63 @@ def test_official_viewer_body_and_auxiliary_meshes_parse_and_skin(env_name, mesh
     )
     assert deformed.shape == mesh.positions.shape
     assert np.isfinite(deformed).all()
+
+def test_official_viewer_native_llm_scene_deforms_all_loaded_weighted_meshes():
+    """Exercise the real avatar_lad -> native LLM Morph -> Viewer palette path."""
+    from core.asset.scene import MeshScene
+    from core.sl.avatar_lad_xml import parse_linden_avatar_lad
+    from core.sl.morph_binding import deform_linden_scene_llm_appearance
+    from core.sl.skeleton_xml import parse_linden_skeleton
+
+    lad_path = os.environ.get("SLHEAD_OFFICIAL_AVATAR_LAD")
+    skeleton_path = os.environ.get("SLHEAD_OFFICIAL_SKELETON")
+    if not lad_path or not skeleton_path:
+        pytest.skip("Official avatar_lad and skeleton assets are not configured")
+
+    configured = (
+        ("SLHEAD_OFFICIAL_HEAD_LLM", "avatar_head.llm"),
+        ("SLHEAD_OFFICIAL_HAIR_LLM", "avatar_hair.llm"),
+        ("SLHEAD_OFFICIAL_EYELASHES_LLM", "avatar_eyelashes.llm"),
+        ("SLHEAD_OFFICIAL_EYE_LLM", "avatar_eye.llm"),
+        ("SLHEAD_OFFICIAL_UPPER_BODY_LLM", "avatar_upper_body.llm"),
+        ("SLHEAD_OFFICIAL_LOWER_BODY_LLM", "avatar_lower_body.llm"),
+        ("SLHEAD_OFFICIAL_SKIRT_LLM", "avatar_skirt.llm"),
+    )
+    llm_meshes = {}
+    scene_assets = {}
+    for env_name, mesh_file in configured:
+        path = os.environ.get(env_name)
+        if not path:
+            continue
+        mesh = parse_llm(path)
+        if not mesh.has_weights or mesh.packed_weights is None:
+            continue
+        asset = mesh.to_mesh_asset(mesh_file)
+        asset.metadata["mesh_file"] = mesh_file
+        llm_meshes[mesh_file] = mesh
+        scene_assets[mesh_file.removesuffix(".llm")] = asset
+
+    if not scene_assets:
+        pytest.skip("No configured official weighted base meshes are available")
+    assert "avatar_head" in scene_assets, "The official weighted head must be in the scene"
+
+    definition = parse_linden_avatar_lad(lad_path)
+    skeleton = parse_linden_skeleton(skeleton_path)
+    source_positions = {
+        key: asset.positions.copy() for key, asset in scene_assets.items()
+    }
+    scene = MeshScene(scene_assets)
+
+    results = deform_linden_scene_llm_appearance(
+        definition, skeleton, llm_meshes, scene, {},
+    )
+
+    assert set(results) == set(scene_assets)
+    for geometry_id, result in results.items():
+        original = source_positions[geometry_id]
+        assert result.shape == original.shape, geometry_id
+        assert np.isfinite(result).all(), geometry_id
+        np.testing.assert_array_equal(
+            scene_assets[geometry_id].positions, original,
+            err_msg=f"{geometry_id} source positions were mutated",
+        )
