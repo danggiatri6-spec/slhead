@@ -192,3 +192,39 @@ def deform_linden_mesh_appearance(
     return deform_skinned_positions(
         asset, joint_world_matrices, positions=positions,
     )
+
+
+def deform_linden_mesh_appearance_from_skeleton(
+    definition: LindenAvatarDefinition,
+    skeleton,
+    llm_meshes: Mapping[str, LlmMesh],
+    assets: Mapping[str, MeshAsset],
+    values: Mapping[int | str, float],
+    *,
+    mesh_file: str,
+    sex: str = "both",
+) -> np.ndarray:
+    """Evaluate avatar_lad, build Viewer joint matrices, Morph, then skin.
+
+    This is the integrated standalone preview path. The skeleton evaluator
+    supplies local position/scale overrides, the LLJoint-compatible hierarchy
+    evaluator creates current world matrices, and COLLADA LBS applies those
+    matrices after vertex Morphs.
+    """
+    from .appearance_distortion import resolve_linden_effective_parameter_values
+    from .skeletal_distortion import evaluate_linden_skeleton_parameters
+    from .joint_transforms import evaluate_linden_joint_world_transforms
+
+    effective = resolve_linden_effective_parameter_values(definition, values)
+    local = evaluate_linden_skeleton_parameters(
+        definition, skeleton, effective, sex=sex, mesh_file=mesh_file,
+    )
+    world = evaluate_linden_joint_world_transforms(skeleton, local.joints)
+    column_major_world = {
+        name: np.asarray(transform.world_matrix, dtype=np.float64).T.reshape(-1)
+        for name, transform in world.items()
+    }
+    return deform_linden_mesh_appearance(
+        definition, llm_meshes, assets, values, column_major_world,
+        mesh_file=mesh_file, sex=sex,
+    )
