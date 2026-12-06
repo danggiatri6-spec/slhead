@@ -22,14 +22,14 @@ def test_linden_skin_matrix_uses_cumulative_base_support_pivots_only():
     matrices = build_linden_skinning_matrices(skeleton, world, ("head",))
     matrix = np.asarray(matrices["head"]).reshape(4, 4).T
     # World position is 1.5; only root + head base pivots (1.3) are removed.
-    assert matrix[:3, 3] == np.asarray([0, 0, 0.2])
+    np.testing.assert_allclose(matrix[:3, 3], [0, 0, 0.2])
 
 
 def test_native_llm_path_applies_morph_then_viewer_pivot_skinning():
     definition = parse_linden_avatar_lad("""<linden_avatar>
       <skeleton>
         <param id="1" name="Head_Offset" value_min="0" value_max="1">
-          <param_skeleton><bone name="mHead" offset="0 0 0.2"/></param_skeleton>
+          <param_skeleton><bone name="mHead" scale="0 0 0" offset="0 0 0.2"/></param_skeleton>
         </param>
       </skeleton>
       <mesh file_name="avatar_head.llm">
