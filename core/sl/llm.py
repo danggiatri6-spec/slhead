@@ -139,7 +139,7 @@ class _Reader:
 
     def fixed_string(self, size: int, field: str) -> str:
         raw = self.read(size, field)
-        raw = raw.split(b"\\0", 1)[0]
+        raw = raw.split(bytes((0,)), 1)[0]
         try:
             return raw.decode("utf-8")
         except UnicodeDecodeError as exc:
