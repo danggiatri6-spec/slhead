@@ -2,14 +2,15 @@
 
 Independent Second Life rigged-mesh head creator. This repository is the shared engine foundation for a native desktop application and a browser/cloud application. It is **not** a Blender add-on and Blender is not a runtime dependency.
 
-## Current milestone: Core foundation
+## Current milestone: Rigged DAE round-trip + facial slider schema
 
 - A Python asset model for mesh topology, UVs, skin weights, skeleton joints and morph deltas.
 - A COLLADA/DAE inspection importer for geometry, UVs, skin controllers, joint names, inverse bind matrices and vertex weights.
 - Integrity checks for topology, UV preservation, normalized skin weights and morph compatibility.
-- Automated tests using small synthetic COLLADA fixtures.
+- A shared 31-control facial slider catalog and a controller that maps UI values to morph weights. Geometry changes require matching per-vertex MorphTarget data; the catalog alone does not fabricate facial shapes.
+- Automated tests using synthetic COLLADA fixtures plus an opt-in integration test against the upstream Ruth2 v4 head DAE. CI downloads a pinned upstream revision temporarily, imports it, exports it, reimports it and compares geometry, UV corners, skeleton transforms and skin weights.
 
-The importer is deliberately an inspection-first foundation. Full COLLADA scene/material support, lossless round-trip export, live Three.js preview, desktop packaging, cloud API and synchronization are subsequent milestones. Do not treat a successful parse as proof of Second Life upload compatibility.
+The current importer/exporter supports a deliberately limited rigged-mesh COLLADA subset. The pinned Ruth2 v4 head currently passes this subset's import/export/reimport test (1,529 vertices, 2,968 triangles and 46 joints). This is not proof of full COLLADA scene/material support, SL uploader acceptance, or in-world deformation correctness. Live Three.js preview, desktop packaging, cloud API and synchronization remain subsequent milestones.
 
 ## Architecture
 
@@ -39,10 +40,10 @@ pytest
 
 ## Candidate source assets
 
-The Ruth2 v4 head DAE is being evaluated as a possible optional starter asset:
+The Ruth2 v4 head DAE is used as an external integration-test asset from pinned upstream revision `aab3faf9ddb2d5c69cd5746f4bc4233c9d990270`:
 https://github.com/RuthAndRoth/Ruth2/tree/master/Mesh/Ruth2_v4
 
-It is **not bundled** in this repository. Review the upstream license and attribution obligations before redistribution or commercial use. A DAE containing a skin controller and Bento-named joints still requires deeper skeleton, weight, UV and in-world upload validation.
+It is **not bundled** in this repository. The upstream `LICENSE.md` states that avatar mesh parts are AGPL and identifies separate CC-BY obligations for the UV map and rig components. Review the full upstream license files and attribution obligations before redistribution, derivative distribution or commercial use. CI downloads the DAE temporarily only for testing. A successful automated round-trip is not equivalent to SL uploader acceptance or in-world validation.
 
 ## Non-negotiable data invariants
 
