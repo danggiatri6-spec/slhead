@@ -49,3 +49,8 @@ The test fetches the asset during CI; the binary asset is not copied into this r
 `core/sl/morph_binding.py` resolves each `<param name>` in the official `avatar_lad.xml` to a same-named sparse Morph record in the declared `file_name` mesh. It exposes the Linden parameter ID, range, default, sex, wearable and edit group. `apply_linden_morph_parameters` applies direct visual-parameter values to canonical `MeshAsset` Morphs, clamps values to the XML range, uses defaults for omitted parameters, and returns deformed positions without mutating the base mesh. Driver curves and volume morphs remain explicitly outside this direct-morph evaluator.
 
 CI now downloads the pinned official `avatar_lad.xml` alongside `avatar_head.llm`, verifies that real head parameters such as `Big_Brow` and `Big_Ears` resolve to native Morph records, and verifies that changing `Big_Brow` changes actual head vertex positions.
+
+
+## Driver parameter curves
+
+The `avatar_lad.xml` parser now preserves each `<driven>` entry's optional `min1`, `max1`, `max2`, and `min2` control points. `evaluate_linden_driver` reproduces the Viewer piecewise-linear driven-parameter mapping, including rising segments, plateaus and falling segments, and resolves target parameter IDs across mesh/skeleton contexts. Official integration tests validate `Wide_Nose` driving both the `20517` mesh Morph parameter and `30517` skeleton parameter. Skeleton parameter application itself remains a separate transform-evaluation task.
