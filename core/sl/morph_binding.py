@@ -27,7 +27,6 @@ class LindenMorphBinding:
     edit_group: str
 
 
-@dataclass(frozen=True)
 def _normalize_llm_meshes(meshes: Mapping[str, LlmMesh]) -> dict[str, LlmMesh]:
     """Normalize LLM lookup keys without silently accepting basename collisions."""
     result: dict[str, LlmMesh] = {}
@@ -44,6 +43,7 @@ def _normalize_llm_meshes(meshes: Mapping[str, LlmMesh]) -> dict[str, LlmMesh]:
     return result
 
 
+@dataclass(frozen=True)
 class LindenMorphResolution:
     bindings: tuple[LindenMorphBinding, ...]
     missing_meshes: tuple[tuple[str, str], ...]
