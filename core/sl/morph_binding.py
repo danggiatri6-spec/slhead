@@ -147,6 +147,79 @@ def apply_linden_morph_parameters(
 
 
 
+@dataclass(frozen=True)
+class LindenMorphAttributeResult:
+    """Non-destructive native LLM normal, binormal and UV deformation."""
+    normals: np.ndarray
+    binormals: np.ndarray
+    tex_coords: np.ndarray
+
+
+def apply_linden_morph_attributes(
+    llm_mesh: LlmMesh,
+    bindings: tuple[LindenMorphBinding, ...] | list[LindenMorphBinding],
+    values: Mapping[int | str, float],
+    *,
+    definition: LindenAvatarDefinition,
+    mesh_file: str,
+    sex: str = "both",
+) -> LindenMorphAttributeResult:
+    """Evaluate native LLM normal/binormal/UV deltas for one avatar mesh.
+
+    Position deltas are evaluated by apply_linden_morph_parameters; this
+    companion keeps the other three per-vertex attribute channels in sync.
+    Returned arrays are copies and retain source-space values without an
+    unverified normalization or coordinate conversion.
+    """
+    from .appearance_distortion import resolve_linden_effective_parameter_values
+
+    if llm_mesh.normals is None or llm_mesh.binormals is None or llm_mesh.tex_coords is None:
+        raise ValueError(f"LLM mesh {mesh_file!r} lacks normal, binormal or UV base data")
+    normals = np.asarray(llm_mesh.normals, dtype=np.float64).copy()
+    binormals = np.asarray(llm_mesh.binormals, dtype=np.float64).copy()
+    tex_coords = np.asarray(llm_mesh.tex_coords, dtype=np.float64).copy()
+    vertex_count = len(normals)
+    if normals.shape != (vertex_count, 3) or binormals.shape != (vertex_count, 3):
+        raise ValueError(f"LLM mesh {mesh_file!r} has invalid normal/binormal shapes")
+    if tex_coords.shape != (vertex_count, 2):
+        raise ValueError(f"LLM mesh {mesh_file!r} has invalid UV shape")
+
+    effective = resolve_linden_effective_parameter_values(definition, values)
+    morph_by_name = {morph.name: morph for morph in llm_mesh.morphs}
+    for binding in bindings:
+        if binding.mesh_file != mesh_file:
+            continue
+        raw = effective.get(
+            binding.parameter_id,
+            effective.get(binding.parameter_name, binding.default),
+        )
+        amount = float(raw)
+        if not math.isfinite(amount):
+            raise ValueError(f"Visual parameter {binding.parameter_name!r} is not finite")
+        amount = min(binding.maximum, max(binding.minimum, amount))
+        if sex != "both" and binding.sex not in ("both", sex):
+            amount = binding.default
+        morph = morph_by_name.get(binding.morph_name)
+        if morph is None:
+            raise KeyError(
+                f"LLM mesh {mesh_file!r} has no Morph {binding.morph_name!r}"
+            )
+        for record in morph.vertices:
+            index = record.vertex_index
+            if index < 0 or index >= vertex_count:
+                raise ValueError(
+                    f"Morph {binding.morph_name!r} references vertex {index} outside {mesh_file!r}"
+                )
+            normals[index] += np.asarray(record.normal, dtype=np.float64) * amount
+            binormals[index] += np.asarray(record.binormal, dtype=np.float64) * amount
+            tex_coords[index] += np.asarray(record.tex_coord, dtype=np.float64) * amount
+
+    if not (np.isfinite(normals).all() and np.isfinite(binormals).all()
+            and np.isfinite(tex_coords).all()):
+        raise ValueError(f"Morph attribute evaluation produced non-finite values for {mesh_file!r}")
+    return LindenMorphAttributeResult(normals, binormals, tex_coords)
+
+
 def apply_linden_appearance_morphs(
     definition: LindenAvatarDefinition,
     llm_meshes: Mapping[str, LlmMesh],
