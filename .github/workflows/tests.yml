@@ -28,8 +28,8 @@ jobs:
             --output /tmp/avatar_head.llm
       - name: Download pinned official avatar appearance definition
         run: |
-          curl --fail --location --silent --show-error \\
-            https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_lad.xml \\
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_lad.xml \
             --output /tmp/avatar_lad.xml
       - name: Run tests including real rigged head, official LLM and avatar parameters
         env:
