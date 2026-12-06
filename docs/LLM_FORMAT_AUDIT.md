@@ -1,0 +1,44 @@
+# Linden Binary Mesh (.llm) reader audit
+
+## Source format
+
+The reader follows the published Second Life Viewer binary layout and was checked against the Viewer implementation in `indra/llappearance/llpolymesh.cpp` and `llpolymorph.cpp`.
+
+Reference documentation:
+- https://wiki.secondlife.com/wiki/Avatar_Appearance#Linden_binary_mesh_file
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llappearance/llpolymesh.cpp
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llappearance/llpolymorph.cpp
+
+All numeric fields are read as little-endian. The 24-byte signature accepts NUL or space padding.
+
+## Implemented
+
+- Base mesh header, transform metadata, vertex count, positions, normals, binormals, primary UVs, optional detail UVs, optional packed per-vertex weights, triangle faces.
+- Optional skin-joint name table.
+- Sparse Morph records: name, vertex index, coordinate delta, normal delta, binormal delta, UV delta.
+- `End Morphs` sentinel and optional vertex remap table.
+- LOD face-only layout, including the optional zero-sized skin-joint/sentinel/remap tail used by LOD assets.
+- Bounds checks, finite-number checks, truncation checks, duplicate Morph index rejection, invalid face and remap checks.
+- Conversion of base geometry and coordinate Morph deltas into the canonical `MeshAsset`; source-space normals, binormals, detail UVs, packed weights, joint names and full Morph records are retained in metadata.
+
+## Verified official asset
+
+CI downloads the official Viewer `avatar_head.llm` at pinned Viewer commit `dafb28b207a4c0f96235a3789f289d5c843025a2` and runs the parser integration test. The inspected asset contains 1,132 base vertices, 1,844 faces, 2 skin-joint names and 95 Morph records.
+
+The test fetches the asset during CI; the binary asset is not copied into this repository or bundled into the application.
+
+## Deliberate limitations
+
+- Packed LLM weight floats are preserved exactly, but are not converted to `SkinWeights` yet. The viewer's joint expansion and weight interpretation must be replicated and validated against the skeleton before generating influences; guessing here would corrupt Bento deformation.
+- LOD meshes preserve face indices but are not expanded into standalone geometry. The caller must supply the referenced base mesh and apply the viewer's shared-vertex/remap rules.
+- Source transform metadata is preserved without applying an unverified coordinate-system conversion.
+- Morph coordinate deltas are exposed as dense canonical deltas for the current mesh model. Normal, binormal and UV deltas remain available in the original sparse Morph records and are not yet evaluated by the preview pipeline.
+- This is a reader for Linden's built-in avatar mesh format, not an importer for user-uploaded COLLADA rigged attachments.
+
+## Next engineering steps
+
+1. Verify packed weight semantics and expanded joint-name construction from the current Viewer source.
+2. Resolve LOD shared-vertex and remap behavior against official head LOD files.
+3. Add normal/binormal/UV Morph evaluation to the mesh evaluation model.
+4. Connect `avatar_lad.xml` parameter IDs and driver curves to these real Morph records.
+5. Validate the resulting deformed head and exported DAE in Second Life.
