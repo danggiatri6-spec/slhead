@@ -52,3 +52,39 @@ def test_rigged_dae_export_import_round_trip(tmp_path):
     ]
     assert restored.bind_shape_matrix == original.bind_shape_matrix
     assert restored.skin.vertex_influences == original.skin.vertex_influences
+
+
+def test_import_rejects_negative_skin_indices(tmp_path):
+    source = (FIXTURES / "minimal_rigged.dae").read_text()
+    source = source.replace("<v>1 0 0 1 1 2 1 0</v>", "<v>-1 0 0 1 1 2 1 0</v>")
+    path = tmp_path / "negative-index.dae"
+    path.write_text(source)
+    import pytest
+    from core.collada import ColladaImportError
+    with pytest.raises(ColladaImportError, match="index out of range"):
+        import_dae(path)
+
+
+def test_import_selects_controller_matching_first_geometry(tmp_path):
+    source = (FIXTURES / "minimal_rigged.dae").read_text()
+    source = source.replace(
+        "<library_controllers>",
+        '<library_controllers><controller id="unrelated"><skin source="#other-geometry"/></controller>',
+        1,
+    )
+    path = tmp_path / "multiple-controllers.dae"
+    path.write_text(source)
+    asset = import_dae(path)
+    assert asset.skin is not None
+    assert asset.skeleton.joint_names == ("mRoot", "mHead")
+
+
+def test_import_rejects_missing_vertex_weight_streams(tmp_path):
+    source = (FIXTURES / "minimal_rigged.dae").read_text()
+    source = source.replace("<vcount>1 2 1</vcount>", "")
+    path = tmp_path / "missing-vcount.dae"
+    path.write_text(source)
+    import pytest
+    from core.collada import ColladaImportError
+    with pytest.raises(ColladaImportError, match="vcount"):
+        import_dae(path)
