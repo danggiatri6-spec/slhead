@@ -162,7 +162,7 @@ def evaluate_linden_appearance_distortions(
         from .skeletal_distortion import evaluate_linden_skeleton_parameters
 
         evaluated = evaluate_linden_skeleton_parameters(
-            definition, skeleton, effective, sex=sex,
+            definition, skeleton, effective, sex=sex, mesh_file=mesh_file,
         )
         joints = {
             name: LindenJointTransform(item.scale, item.position)
