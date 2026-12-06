@@ -35,7 +35,7 @@ def test_unified_appearance_applies_driver_resolved_real_mesh_morph():
         definition, {"avatar_head.llm": llm_mesh},
         {"avatar_head.llm": asset}, {"Smile_Control": 0.5},
     )
-    assert result["avatar_head.llm"] == np.asarray([
+    np.testing.assert_allclose(result["avatar_head.llm"], np.asarray([
         [0.0, 0.0, 0.1], [0.0, 0.05, 0.0], [0.05, 0.0, 0.0],
-    ])
+    ]))
     assert np.array_equal(asset.positions, base)
