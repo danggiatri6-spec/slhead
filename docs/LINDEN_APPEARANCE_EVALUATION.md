@@ -52,6 +52,7 @@ parent's deformation to every descendant bone.
 This is not yet a complete avatar runtime. The evaluator currently produces
 source-space local joint transforms and collision-volume transforms. It does
 not yet compose the full Viewer joint world matrices, evaluate animation,
-perform skinning into final rendered vertex positions, or serialize every
-Viewer-specific bind/axis convention. Those are separate next steps and must
+generate SL joint world matrices from the source skeleton hierarchy, evaluate
+animation, or serialize every Viewer-specific bind/axis convention. Generic
+COLLADA skinning is implemented once those world matrices are supplied. Those are separate next steps and must
 be validated against reference outputs before being called SL-compatible.
