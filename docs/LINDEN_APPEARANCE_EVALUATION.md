@@ -168,7 +168,7 @@ Additional reference:
 
 - https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/app_settings/shaders/class1/avatar/avatarSkinV.glsl
 
-Latest CI run for the official-head pivot skinning test: 97 passed.
+Latest full CI run before the Bento render-palette work: 101 passed.
 
 
 The native `deform_linden_llm_mesh_appearance()` entry point is per-mesh:
@@ -176,3 +176,39 @@ it resolves only the requested mesh's Morph records and does not require
 unrelated avatar_upper/avatar_lower/eye meshes to be loaded for a head-only
 preview. Missing Morph records for the requested mesh remain hard errors.
 A regression test covers this isolated head-preview use case.
+
+
+## Bento extended-skeleton render palette (in progress)
+
+The pinned Viewer source contains a Bento-specific render-palette insertion
+algorithm in `LLAvatarJointMesh::setupJoint()`:
+
+1. Traverse the full avatar joint hierarchy depth-first.
+2. For each weighted joint, call `getBaseSkeletonAncestor()`. That helper
+   starts at the direct parent and walks upward while the candidate has a
+   parent and is not `SUPPORT_BASE`.
+3. If the last render-data matrix is already that ancestor's world matrix,
+   append only the weighted joint.
+4. Otherwise append the ancestor matrix without a skin-joint record, followed
+   by the weighted joint matrix.
+5. During matrix upload, the weighted joint contributes its parent and child
+   cumulative base-skeleton pivots unless the previous palette entry already
+   supplied the parent side. Each pivot is rotated by its corresponding world
+   matrix before being added to the matrix translation.
+
+The new `core/sl/viewer_joint_palette.py` mirrors the render-entry ordering,
+ancestor reinsertion on branch changes, and pivot-adjusted matrix construction.
+It deliberately returns explicit palette entries, including inserted
+non-weighted ancestors.
+
+Important boundary: this is not yet wired into `LlmMesh.to_skin_weights()`
+or the native LLM deformation path. Packed-weight slot mapping and the shader's
+adjacent-palette interpolation must be validated against official Bento
+weighted meshes before claiming full extended-skeleton rendering support.
+Current tests cover synthetic extended chains and branch changes; official
+head integration remains the base-head regression fixture.
+
+Pinned Viewer source:
+
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/llappearance/llavatarjointmesh.cpp
+- https://github.com/secondlife/viewer/blob/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/llviewerjointmesh.cpp
