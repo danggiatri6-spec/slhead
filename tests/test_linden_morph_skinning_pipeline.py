@@ -206,3 +206,27 @@ def test_native_llm_scene_uses_viewer_packed_weights_for_each_mesh():
     np.testing.assert_allclose(result["lashes"], base + [0., .1, 0.])
     np.testing.assert_allclose(head.positions, base)
     np.testing.assert_allclose(lashes.positions, base)
+
+
+
+def test_llm_mesh_lookup_rejects_duplicate_basenames_in_different_directories():
+    import pytest
+    from core.sl.morph_binding import resolve_linden_morph_bindings
+
+    definition = parse_linden_avatar_lad("""<linden_avatar>
+      <mesh file_name="avatar_head.llm">
+        <param id="10" name="Smile" value_min="0" value_max="1" value_default="0">
+          <param_morph/>
+        </param>
+      </mesh>
+    </linden_avatar>""")
+    mesh = SimpleNamespace(morphs=[SimpleNamespace(name="Smile")])
+
+    with pytest.raises(ValueError, match="both resolve to 'avatar_head.llm'"):
+        resolve_linden_morph_bindings(
+            definition,
+            {
+                "official/avatar_head.llm": mesh,
+                "custom/avatar_head.llm": mesh,
+            },
+        )
