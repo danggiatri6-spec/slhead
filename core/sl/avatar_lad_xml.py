@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
+import math
 import xml.etree.ElementTree as ET
 
 
@@ -24,6 +25,8 @@ def _float_attr(element: ET.Element, name: str, default: float) -> float:
         value = float(raw)
     except ValueError as exc:
         raise ValueError(f"Parameter {element.get('name', '<unnamed>')!r} has invalid {name}") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"Parameter {element.get('name', '<unnamed>')!r} has non-finite {name}")
     return value
 
 
@@ -86,9 +89,12 @@ def _vector3(raw: str | None, *, context: str) -> tuple[float, float, float] | N
     if len(parts) != 3:
         raise ValueError(f"{context} must contain exactly 3 numbers")
     try:
-        return tuple(float(part) for part in parts)  # type: ignore[return-value]
+        result = tuple(float(part) for part in parts)
     except ValueError as exc:
         raise ValueError(f"{context} contains a non-numeric value") from exc
+    if not all(math.isfinite(value) for value in result):
+        raise ValueError(f"{context} contains NaN or infinity")
+    return result  # type: ignore[return-value]
 
 
 def _parse_parameter(element: ET.Element, mesh_file: str | None) -> LindenVisualParameter:
@@ -140,11 +146,11 @@ def _parse_parameter(element: ET.Element, mesh_file: str | None) -> LindenVisual
 
     minimum = _float_attr(element, "value_min", 0.0)
     maximum = _float_attr(element, "value_max", 1.0)
-    default = _float_attr(element, "value_default", minimum)
+    default = _float_attr(element, "value_default", 0.0)
     if minimum > maximum:
         raise ValueError(f"Parameter {raw_name!r} minimum exceeds maximum")
-    if not minimum <= default <= maximum:
-        raise ValueError(f"Parameter {raw_name!r} default is outside its range")
+    if element.get("value_default") is not None and not minimum <= default <= maximum:
+        raise ValueError(f"Parameter {raw_name!r} explicit default is outside its range")
 
     return LindenVisualParameter(
         parameter_id=parameter_id,
