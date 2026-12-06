@@ -5,6 +5,7 @@ import pytest
 import numpy as np
 
 from core.sl.llm import parse_llm
+from core.sl.skin_weights import build_linden_expanded_joint_pairs
 
 
 def test_official_viewer_head_llm_parses():
@@ -51,9 +52,9 @@ def test_official_head_uses_viewer_pivot_skinning_pipeline():
     mesh = parse_llm(llm_path)
     asset = mesh.to_mesh_asset(
         "official avatar head",
-        expanded_joint_pairs=__import__(
-            "core.sl.skin_weights", fromlist=["build_linden_expanded_joint_pairs"]
-        ).build_linden_expanded_joint_pairs(skeleton, mesh.skin_joints),
+        expanded_joint_pairs=build_linden_expanded_joint_pairs(
+            skeleton, mesh.skin_joints,
+        ),
     )
     assert asset.skin is not None
     assert asset.skin.validate(len(asset.positions)) == []
