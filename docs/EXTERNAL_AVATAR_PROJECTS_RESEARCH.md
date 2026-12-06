@@ -1,0 +1,155 @@
+# External Avatar Editor and Mesh Engine Research
+
+Research date: 2026-12-06
+
+This audit focuses on reusable engineering patterns and source-level implementations, not on adopting another application's complete runtime. SLHead remains an independent application with a native Linden asset pipeline.
+
+## Projects examined
+
+### 1. VRM Avatar Maker — ffunch/vrm-avatar-maker
+
+Repository: https://github.com/ffunch/vrm-avatar-maker
+
+Inspected source:
+- `web/lib/avatar-core.js`
+- `web/lib/preview.js`
+- `web/editor/editor.js`
+- `web/lib/photo-fit.js`
+- `README.md`
+
+Important implementation patterns:
+
+1. **Sparse morph targets.** The asset pipeline stores changed vertex indices as gap-encoded unsigned 16-bit values and per-vertex XYZ deltas as signed 16-bit values. The runtime reconstructs the absolute indices and accumulates only affected vertices. This is much more compact than storing a dense XYZ delta for every vertex.
+2. **Quantized binary asset packs.** A JSON layout describes offsets, counts and typed-array formats in binary files. Byte-plane encoding is reversed at load time. This gives fast, low-overhead loading from a static web host.
+3. **Relative morph targets.** The editor creates Three.js morph attributes with `morphTargetsRelative = true`; each target is a delta from the same base geometry. The slider stack composes multiple targets by multiplying deltas by weights and accumulating them into a fresh output buffer.
+4. **Macro target interpolation.** A high-level body setting is resolved to low/high target pairs and interpolated weights. Face modifiers similarly resolve to one or more positive/negative targets. The UI slider is therefore a semantic control, not necessarily a one-target-to-one-slider mapping.
+5. **Photo fitting as bounded optimization.** The photo pipeline uses detected face landmarks/blendshape measurements, weighted alignment and a bounded damped least-squares solver. Variables are constrained to slider ranges; variables that hit bounds are pinned and the remaining system is re-solved.
+6. **Fitted clothing.** The item fitter stores references to three base-mesh vertices plus barycentric weights and an offset. Each worn item's vertices can be refitted against the deformed base body; skin weights and face shapes are transferred from the base.
+7. **Live preview and export validation.** The preview loads the actual exported VRM through the same runtime loader, normalizes/combines skeletons, applies a known pose and updates spring bones. This is a useful pattern: preview the export artifact, not only an in-memory approximation.
+
+SLHead adaptation:
+- Keep Linden `.llm` decoding as the source of truth, but add a generic sparse Morph storage/codec for authored custom Morphs and cache formats.
+- Add a `MorphStack` evaluator that starts from immutable basis positions and accumulates sparse deltas, returning a reusable output buffer.
+- Separate semantic slider definitions from Morph records. A slider can resolve to multiple targets with weights/curves.
+- Reuse bounded least-squares concepts for photo-to-SL-slider fitting after a calibrated landmark-to-slider Jacobian exists.
+- Add an export-preview parity test: import the exported DAE back and compare geometry, UVs, skeleton, bind matrices and weights.
+
+### 2. CharacterStudio — M3-org/CharacterStudio
+
+Repository: https://github.com/M3-org/CharacterStudio
+
+Inspected source:
+- `src/library/characterManager.js`
+- `src/library/load-utils.js`
+- `docs/docs/Developers/Managers/character-manager.md`
+
+Important patterns:
+- A central manager owns a root scene object, character object, loaded trait state and separate services for animation, screenshots, blinking, expressions, look-at, textures and manifest data.
+- Trait groups are loaded independently and tracked as replaceable units, rather than baking every asset into one monolithic model.
+- VRM morph target names are restored from glTF primitive extras (`targetNames`) and numeric fallback dictionary keys are removed.
+- VRM 0.x and 1.0 differences are normalized at the loader boundary.
+- The architecture explicitly separates the 3D model from selection/manifest metadata.
+
+SLHead adaptation:
+- Use a thin `HeadStudioSession` / `AvatarDocument` as orchestration, with dedicated services for asset loading, morphs, skinning, texture projection, validation, preview and export.
+- Keep face/head/teeth/eyes/eyelashes as independently replaceable mesh parts where topology and UV requirements permit.
+- Normalize DAE source conventions once in importers; keep the core model format version-neutral.
+
+### 3. Ruth2 / Roth2 — RuthAndRoth
+
+Repositories:
+- https://github.com/RuthAndRoth/Ruth2
+- https://github.com/RuthAndRoth/Roth2
+
+Inspected source: README and repository layout.
+
+Important patterns:
+- Real OpenSim/Second Life-compatible mesh avatars, standard SL UV usage, Blender development kits and pre-exported DAE artifacts are maintained together.
+- The project provides a useful real-world compatibility reference for UV layouts, mesh construction, rigging and upload-oriented exports.
+- It is an asset/mesh reference, not a standalone facial morph editor. Do not mistake its Blender kit for a runtime editing engine.
+
+SLHead adaptation:
+- Maintain a curated compatibility fixture set: head, body, hands, UVs, rigged DAE, and known upload-ready exports.
+- Validate against multiple real SL-compatible meshes, not only one official viewer mesh.
+- Compare UV seams and per-corner UVs explicitly; never assume a single UV per position vertex.
+
+### 4. Viewport Avatar Toolset — squeedledorf/viewport-avatar-toolset
+
+Project page: https://opendeer.net/en/repo/squeedledorf/viewport-avatar-toolset
+Repository: https://github.com/squeedledorf/viewport-avatar-toolset
+
+The project description advertises native Second Life Bento posing/animation, IK/FK, retargeting, facial blendshapes, live facial capture, rigging and rigged COLLADA export. It is the closest discovered adjacent SL-specific desktop application. The repository source tree was not successfully retrieved in this pass, so its internal implementation has not yet been audited. Treat the feature description as a lead, not as verified code behavior.
+
+Next source audit should prioritize its COLLADA exporter, skeleton mapping, skin-weight writer, rigging UI and facial blendshape handling. If its implementation is available, compare it with SLHead's exporter before writing another exporter path.
+
+### 5. MakeHuman / MakeTarget
+
+References:
+- https://www.makehumancommunity.org/assets/creatingassets/maketarget/targets.html
+- https://static.makehumancommunity.org/oldsite/faq/what_is_a_target.html
+
+The target model is a fixed-topology basis mesh plus relative vertex offsets. Multiple targets can be combined; one semantic slider may select one or more targets, including inverse targets for negative values. This is a strong conceptual match for SL's `.llm` Morph records, although MakeHuman's target format and SL's Morph encoding are not interchangeable.
+
+## Recommended SLHead engineering changes
+
+### A. Build a generic sparse Morph stack
+
+Proposed interface:
+
+```python
+MorphTarget(
+    name: str,
+    vertex_indices: ndarray[int],
+    position_deltas: ndarray[float32],  # (K, 3)
+)
+MorphStack.evaluate(
+    basis_positions,
+    target_weights: Mapping[str, float],
+    out=None,
+)
+```
+
+Requirements:
+- Immutable basis positions.
+- Sparse deltas in canonical vertex-index space.
+- Deterministic accumulation order.
+- Range validation and finite-value checks.
+- Reusable output buffers.
+- No changes to topology, UVs, skeleton or weights.
+- Optional dense cache for GPU/Three.js upload.
+
+### B. Separate control graph from geometry
+
+Represent a control as:
+- stable parameter ID and name,
+- allowed range/default,
+- input normalization,
+- direct Morph target mappings,
+- optional piecewise driver curve,
+- optional skeleton transform mapping,
+- mesh/LOD context.
+
+This avoids the current trap of assuming every visual parameter directly corresponds to exactly one Morph.
+
+### C. Split the application into stable layers
+
+- `core/sl`: Linden source formats and appearance semantics.
+- `core/mesh`: topology, sparse Morph stack, normals, smoothing and spatial queries.
+- `core/rig`: skeleton transforms, bind matrices, LBS and joint parameter evaluation.
+- `core/collada`: strict DAE import/export and round-trip tests.
+- `core/texture`: UV-aware face photo projection and texture composition.
+- `app/desktop`: PySide6 application shell.
+- `app/web`: Three.js preview and Web UI.
+- Both apps call the same Python domain engine through local service/API boundaries; browser preview consumes canonical mesh/morph data.
+
+### D. Priority order
+
+1. Audit VATs source and verify if it can contribute a tested SL rigged DAE writer or skeleton/weight algorithms.
+2. Implement generic sparse Morph stack and multi-target slider mapping using the patterns observed in VRM Avatar Maker / MakeHuman.
+3. Implement `param_skeleton` transform evaluation from official Viewer behavior, including transform order and coordinate-space tests.
+4. Add full export/import round-trip tests against real SL-compatible DAE fixtures.
+5. Build a thin desktop/web preview shell only after the same session can load, deform, validate and export a real head.
+
+## Scope and cautions
+
+This research does not claim that the external projects are interchangeable with SL's appearance system. VRM uses glTF morph targets and humanoid conventions; MakeHuman uses its own target/asset format; Ruth2 provides SL-compatible assets; VATs is SL-focused but its source needs a separate inspection. Reuse engineering ideas and verify every format conversion against Linden's viewer behavior.
