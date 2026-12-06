@@ -79,9 +79,22 @@ class LindenSkeletonDefinition:
         for volume in self.collision_volumes:
             if volume.parent_bone not in names:
                 errors.append(f"{volume.name}: unknown parent bone {volume.parent_bone!r}")
+        parent_by_name = {bone.name: bone.parent for bone in self.bones}
         for bone in self.bones:
             if bone.parent is not None and bone.parent not in names:
                 errors.append(f"{bone.name}: unknown parent {bone.parent!r}")
+            if bone.parent == bone.name:
+                errors.append(f"{bone.name}: bone cannot parent itself")
+        # Detect indirect cycles even for manually constructed definitions.
+        for bone in self.bones:
+            visited: set[str] = set()
+            current: str | None = bone.name
+            while current is not None and current in parent_by_name:
+                if current in visited:
+                    errors.append(f"skeleton hierarchy contains a cycle involving {current!r}")
+                    break
+                visited.add(current)
+                current = parent_by_name[current]
         if self.declared_bone_count != len(self.bones):
             errors.append(f"declared bone count {self.declared_bone_count} != parsed {len(self.bones)}")
         if self.declared_collision_volume_count != len(self.collision_volume_names):
