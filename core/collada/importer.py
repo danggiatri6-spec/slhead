@@ -46,7 +46,12 @@ def _resolve_source(mesh: ET.Element, source_id: str) -> tuple[list[float], int]
     values = _floats(array)
     accessor = next((e for e in source.iter() if _tag(e) == "accessor"), None)
     stride = int(accessor.get("stride", "1")) if accessor is not None else 1
-    if stride < 1 or len(values) % stride:
+    offset = int(accessor.get("offset", "0")) if accessor is not None else 0
+    count = int(accessor.get("count", "0")) if accessor is not None else 0
+    if stride < 1 or offset < 0:
+        raise ColladaImportError(f"Invalid source accessor for {source_id}")
+    values = values[offset:offset + count * stride if count else None]
+    if len(values) % stride:
         raise ColladaImportError(f"Invalid source stride/data for {source_id}")
     return values, stride
 
