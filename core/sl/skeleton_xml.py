@@ -82,9 +82,6 @@ class LindenSkeletonDefinition:
         for bone in self.bones:
             if bone.parent is not None and bone.parent not in names:
                 errors.append(f"{bone.name}: unknown parent {bone.parent!r}")
-        volume_names = [item.name for item in self.collision_volumes]
-        if len(set(volume_names)) != len(volume_names):
-            errors.append("duplicate collision volume names")
         if self.declared_bone_count != len(self.bones):
             errors.append(f"declared bone count {self.declared_bone_count} != parsed {len(self.bones)}")
         if self.declared_collision_volume_count != len(self.collision_volume_names):
