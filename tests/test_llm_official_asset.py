@@ -103,3 +103,29 @@ def test_official_head_packed_weights_fit_viewer_render_palette():
     )
     assert deformed.shape == mesh.positions.shape
     assert np.isfinite(deformed).all()
+
+
+
+def test_official_head_avatar_lad_morphs_resolve_to_native_llm_records():
+    lad_path = os.environ.get("SLHEAD_OFFICIAL_AVATAR_LAD")
+    llm_path = os.environ.get("SLHEAD_OFFICIAL_HEAD_LLM")
+    if not lad_path or not llm_path:
+        pytest.skip("Official Viewer avatar_lad and head LLM assets are not configured")
+
+    from core.sl.avatar_lad_xml import parse_linden_avatar_lad
+    from core.sl.morph_binding import resolve_linden_morph_bindings
+
+    definition = parse_linden_avatar_lad(lad_path)
+    mesh = parse_llm(llm_path)
+    resolution = resolve_linden_morph_bindings(
+        definition,
+        {"avatar_head.llm": mesh},
+        mesh_files={"avatar_head.llm"},
+    )
+
+    assert resolution.bindings
+    assert not resolution.missing_meshes
+    assert not resolution.missing_morphs
+    assert any(binding.morph_name == "Big_Ears" for binding in resolution.bindings)
+    asset = mesh.to_mesh_asset("official avatar head")
+    assert all(binding.morph_name in asset.morphs for binding in resolution.bindings)
