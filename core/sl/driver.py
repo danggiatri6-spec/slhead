@@ -19,6 +19,8 @@ def evaluate_linden_driver(
     definition: LindenAvatarDefinition,
     driver: LindenVisualParameter,
     input_value: float,
+    *,
+    ignore_missing_targets: bool = False,
 ) -> tuple[LindenDrivenValue, ...]:
     """Evaluate one <param_driver> using the Viewer piecewise-linear curve.
 
@@ -42,6 +44,8 @@ def evaluate_linden_driver(
         min2 = max1 if entry.min2 is None else entry.min2
         targets = definition.by_id.get(entry.parameter_id, ())
         if not targets:
+            if ignore_missing_targets:
+                continue
             raise ValueError(
                 f"Driver {driver.name!r} references missing parameter ID {entry.parameter_id}"
             )
