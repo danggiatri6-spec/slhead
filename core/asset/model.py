@@ -57,6 +57,33 @@ class MorphTarget:
             raise ValueError("Morph deltas must have shape (vertex_count, 3)")
 
 
+
+@dataclass(frozen=True)
+class SparseMorphTarget:
+    """Sparse relative vertex offsets, suitable for large Linden/MakeHuman targets."""
+    name: str
+    vertex_indices: np.ndarray
+    deltas: np.ndarray
+
+    def __post_init__(self) -> None:
+        indices = np.asarray(self.vertex_indices, dtype=np.int64)
+        deltas = np.asarray(self.deltas, dtype=np.float64)
+        if indices.ndim != 1:
+            raise ValueError("Sparse Morph vertex indices must be one-dimensional")
+        if deltas.shape != (len(indices), 3):
+            raise ValueError("Sparse Morph deltas must have shape (index_count, 3)")
+        if len(indices) and (np.any(indices < 0) or len(np.unique(indices)) != len(indices)):
+            raise ValueError("Sparse Morph indices must be unique non-negative integers")
+        if not np.all(np.isfinite(deltas)):
+            raise ValueError("Sparse Morph deltas must be finite")
+        indices = indices.copy()
+        deltas = deltas.copy()
+        indices.setflags(write=False)
+        deltas.setflags(write=False)
+        object.__setattr__(self, "vertex_indices", indices)
+        object.__setattr__(self, "deltas", deltas)
+
+
 @dataclass
 class MeshAsset:
     name: str
@@ -65,7 +92,7 @@ class MeshAsset:
     uvs: np.ndarray | None = None
     skeleton: Skeleton = field(default_factory=Skeleton)
     skin: SkinWeights | None = None
-    morphs: Mapping[str, MorphTarget] = field(default_factory=dict)
+    morphs: Mapping[str, MorphTarget | SparseMorphTarget] = field(default_factory=dict)
     metadata: dict[str, object] = field(default_factory=dict)
     # Per-face-corner UV indices preserve seams where one position has multiple UVs.
     face_uv_indices: np.ndarray | None = None
@@ -99,8 +126,17 @@ class MeshAsset:
         for name, amount in weights.items():
             if name not in self.morphs:
                 raise KeyError(f"Unknown morph target: {name}")
-            delta = self.morphs[name].deltas
-            if delta.shape != self.positions.shape:
-                raise ValueError(f"Morph {name!r} vertex count/shape mismatch")
-            result += delta * float(amount)
+            morph = self.morphs[name]
+            weight = float(amount)
+            if not np.isfinite(weight):
+                raise ValueError(f"Morph {name!r} weight must be finite")
+            if isinstance(morph, SparseMorphTarget):
+                if len(morph.vertex_indices) and morph.vertex_indices.max() >= len(self.positions):
+                    raise ValueError(f"Sparse Morph {name!r} vertex index out of range")
+                result[morph.vertex_indices] += morph.deltas * weight
+            else:
+                delta = morph.deltas
+                if delta.shape != self.positions.shape:
+                    raise ValueError(f"Morph {name!r} vertex count/shape mismatch")
+                result += delta * weight
         return result
