@@ -15,6 +15,9 @@ from .joint_transforms import LindenJointWorldTransform
 from .skeleton_xml import LindenSkeletonDefinition
 
 
+AVATAR_ROOT_JOINT = "__avatar_root__"
+
+
 @dataclass(frozen=True)
 class LindenViewerJointPaletteEntry:
     """One matrix slot in LLAvatarJointMesh::mJointRenderData."""
@@ -31,6 +34,8 @@ def _total_base_skin_offset(
 ) -> np.ndarray:
     bones = {bone.name: bone for bone in skeleton.bones}
     total = np.zeros(3, dtype=np.float64)
+    if joint_name == AVATAR_ROOT_JOINT:
+        return total
     current = bones[joint_name]
     while True:
         if current.support == "base":
@@ -50,9 +55,10 @@ def _base_skeleton_ancestor(
     current = bones[joint_name]
     if current.parent is None:
         if current.support == "base":
-            # A selected base-skeleton root (notably mPelvis) is its own
-            # ancestor; the Viewer has no parent entry to insert before it.
-            return joint_name
+            # The Viewer avatar hierarchy has a synthetic root above the
+            # skeleton XML root. It occupies a render-palette slot even though
+            # it is not declared as a bone in avatar_skeleton.xml.
+            return AVATAR_ROOT_JOINT
         raise ValueError(
             f"Weighted root joint {joint_name!r} has no base-skeleton ancestor"
         )
@@ -99,10 +105,13 @@ def build_linden_viewer_joint_palette(
 
     entries: list[LindenViewerJointPaletteEntry] = []
     for joint_name, skin_joint_name, pivot_source in render_plan:
-        transform = joint_world_transforms.get(joint_name)
-        if transform is None:
-            raise ValueError(f"Palette joint {joint_name!r} has no evaluated world transform")
-        world = np.asarray(transform.world_matrix, dtype=np.float64)
+        if joint_name == AVATAR_ROOT_JOINT:
+            world = np.eye(4, dtype=np.float64)
+        else:
+            transform = joint_world_transforms.get(joint_name)
+            if transform is None:
+                raise ValueError(f"Palette joint {joint_name!r} has no evaluated world transform")
+            world = np.asarray(transform.world_matrix, dtype=np.float64)
         if world.shape != (4, 4) or not np.isfinite(world).all():
             raise ValueError(f"Palette joint {joint_name!r} has an invalid world matrix")
         pivot = _total_base_skin_offset(skeleton, pivot_source)
