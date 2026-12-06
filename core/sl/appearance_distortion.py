@@ -149,6 +149,7 @@ def evaluate_linden_appearance_distortions(
     base_volume_positions: Mapping[str, Vector3] | None = None,
     mesh_file: str | None = None,
     sex: str = "both",
+    skeleton=None,
 ) -> LindenAppearanceDistortions:
     """Evaluate driver, skeletal and collision-volume effects as one appearance pass.
 
@@ -160,9 +161,14 @@ def evaluate_linden_appearance_distortions(
         definition, effective, base_scales=base_joint_scales,
         base_positions=base_joint_positions, sex=sex,
     )
-    volumes = evaluate_linden_volume_morphs(
-        definition, effective, base_scales=base_volume_scales,
-        base_positions=base_volume_positions, mesh_file=mesh_file,
+    volumes = (
+        evaluate_linden_collision_volume_transforms(
+            skeleton, definition, effective, mesh_file=mesh_file, sex=sex,
+        )
+        if skeleton is not None else evaluate_linden_volume_morphs(
+            definition, effective, base_scales=base_volume_scales,
+            base_positions=base_volume_positions, mesh_file=mesh_file,
+        )
     )
     return LindenAppearanceDistortions(effective, joints, volumes)
 
