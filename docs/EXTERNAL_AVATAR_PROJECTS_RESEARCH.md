@@ -213,3 +213,23 @@ SLHead now parses collision-volume parent, position, rotation and scale, validat
 The evaluator computes an absolute result from immutable XML base transforms. This is mathematically equivalent for independent additive parameter deltas, while avoiding repeated-update drift. It does not yet model Viewer animation blending, attachment position overrides, collision-volume rotation changes, or the full avatar update lifecycle. The evaluator returns source-space local transforms and does not claim final world-space matrices.
 
 Primary pinned source: https://github.com/secondlife/viewer/tree/dafb28b207a4c0f96235a3789f289d5c843025a2
+
+
+## Deeper VATs rigging/export source audit
+
+Inspected VATs' actual implementation files (not only its README):
+- `core/src/bone_heat.cpp`: robust cotangent Laplacian built over a tufted cover, intrinsic-Delaunay edge flips, area mass and sparse Cholesky solve. This is substantially more robust on open/non-manifold avatar meshes than naïve uniform Laplacian smoothing.
+- `core/src/auto_rig.cpp`: marker-guided rig generation from cross-sections of the mesh. It samples cuts through the surface, rasterizes section contours into a grid, finds filled connected regions, then uses SL skeleton proportions as low-confidence priors. It is not a black-box AI auto-rigger.
+- `core/src/weight_paint.cpp`: welds duplicated seam vertices into a shared paint topology, builds graph adjacency, supports connected-surface brush traversal, and redistributes remaining influence weights to neighboring-weight votes or a parent joint.
+- `core/src/shape.cpp`: parses avatar_lad visual parameters, evaluates chained driver parameters recursively, applies sex-specific defaults, and maps volume morphs into collision-volume joint scale/offsets. This is a strong reference for our unified appearance engine.
+- `core/src/dae.cpp`: COLLADA parsing is a dedicated core module, separate from the UI.
+- `core/src/rig_export.cpp`: validates uploader-specific joint/vertex/face limits, joint offsets, bind pose consistency, and checks the emitted rigged DAE against the uploader's interpretation.
+
+Architecture takeaway: VATs is not just an animation GUI; its core already contains independent rigging, heat-weight, paint, SL shape, DAE and rig-export subsystems. Its core-only build and test target are an excellent model for our separation of domain engine and desktop/web shells.
+
+SLHead implementation based on the audit:
+- Added a first SL uploader preflight for the documented 110 skin-joint and 65,534 per-face vertex limits, plus the four-influence limit.
+- The exporter currently emits one geometry/one triangles primitive, so its material-face partition limit is not yet relevant. This must be revisited when multi-material face export is added.
+- Added unit tests for the joint and influence constraints.
+
+VATs source is LGPL-2.1-only. We are using its implementation as a technical reference and are not copying its C++ files into SLHead. The algorithmic concepts are being reimplemented in our own Python domain layer; any future direct source reuse must retain required notices and comply with LGPL terms.
