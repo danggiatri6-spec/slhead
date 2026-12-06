@@ -68,3 +68,8 @@ It is **not bundled** in this repository. The upstream `LICENSE.md` states that 
 ### Linden Binary Mesh reader
 
 The independent core now includes a strict reader for Linden `.llm` base meshes and LOD face data. It reads base geometry, UVs, optional packed weights and joint names, sparse Morph records, and vertex remaps. CI validates the reader against a pinned official Second Life Viewer `avatar_head.llm` asset. Packed skin weights and LOD shared-vertex expansion are deliberately retained as source data until their exact viewer semantics are implemented; see [LLM format audit](docs/LLM_FORMAT_AUDIT.md).
+
+
+### Native avatar Morph and Bento weight binding
+
+The LLM reader can decode Linden's packed scalar skin weights when supplied with the explicit expanded joint-pair table. The `avatar_lad.xml` resolver now binds same-named visual parameters to the real Morph records in their declared mesh files, with ranges/defaults and mesh context retained. CI downloads pinned official Viewer `avatar_head.llm` and `avatar_lad.xml` files to validate this integration. Automatic expanded-joint table generation and driver-curve evaluation are still separate follow-up tasks.
