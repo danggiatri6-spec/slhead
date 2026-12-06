@@ -7,7 +7,8 @@ Independent Second Life rigged-mesh head creator. This repository is the shared 
 - A Python asset model for mesh topology, UVs, skin weights, skeleton joints and morph deltas.
 - A COLLADA/DAE inspection importer for geometry, UVs, skin controllers, joint names, inverse bind matrices and vertex weights.
 - Integrity checks for topology, UV preservation, normalized skin weights and morph compatibility.
-- A shared 31-control facial slider catalog and a controller that maps UI values to morph weights. Geometry changes require matching per-vertex MorphTarget data; the catalog alone does not fabricate facial shapes.
+- A shared 31-control facial slider catalog and a controller that maps UI values to morph weights.
+- Non-destructive morph authoring primitives: Gaussian vertex brushes, composable vertex masks, sculpt strokes and topology-aware delta smoothing. These author per-vertex MorphTargets; the slider catalog alone does not fabricate head-specific facial shapes.
 - Automated tests using synthetic COLLADA fixtures plus an opt-in integration test against the upstream Ruth2 v4 head DAE. CI downloads a pinned upstream revision temporarily, imports it, exports it, reimports it and compares geometry, UV corners, skeleton transforms and skin weights.
 
 The current importer/exporter supports a deliberately limited rigged-mesh COLLADA subset. The pinned Ruth2 v4 head currently passes this subset's import/export/reimport test (1,529 vertices, 2,968 triangles and 46 joints). This is not proof of full COLLADA scene/material support, SL uploader acceptance, or in-world deformation correctness. Live Three.js preview, desktop packaging, cloud API and synchronization remain subsequent milestones.
