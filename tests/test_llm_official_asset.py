@@ -2,6 +2,7 @@
 import os
 
 import pytest
+import numpy as np
 
 from core.sl.llm import parse_llm
 
@@ -33,3 +34,35 @@ def test_official_head_skin_weight_layout_is_validated_by_main_integration():
     asset = mesh.to_mesh_asset("official head", expanded_joint_pairs=expanded_pairs)
     assert asset.skin is not None
     assert asset.skin.validate(len(asset.positions)) == []
+
+
+def test_official_head_uses_viewer_pivot_skinning_pipeline():
+    skeleton_path = os.environ.get("SLHEAD_OFFICIAL_SKELETON")
+    llm_path = os.environ.get("SLHEAD_OFFICIAL_HEAD_LLM")
+    if not skeleton_path or not llm_path:
+        pytest.skip("Official Viewer skeleton and head LLM integration assets are not configured")
+
+    from core.sl.skeleton_xml import parse_linden_skeleton
+    from core.sl.joint_transforms import evaluate_linden_joint_world_transforms
+    from core.sl.skin_matrices import build_linden_skinning_matrices
+    from core.skin.skinning import deform_with_skin_matrices
+
+    skeleton = parse_linden_skeleton(skeleton_path)
+    mesh = parse_llm(llm_path)
+    asset = mesh.to_mesh_asset(
+        "official avatar head",
+        expanded_joint_pairs=__import__(
+            "core.sl.skin_weights", fromlist=["build_linden_expanded_joint_pairs"]
+        ).build_linden_expanded_joint_pairs(skeleton, mesh.skin_joints),
+    )
+    assert asset.skin is not None
+    assert asset.skin.validate(len(asset.positions)) == []
+
+    world = evaluate_linden_joint_world_transforms(skeleton)
+    matrices = build_linden_skinning_matrices(
+        skeleton, world, asset.skin.joint_names,
+    )
+    assert set(matrices) == {"mHead", "mNeck"}
+    deformed = deform_with_skin_matrices(asset, matrices)
+    assert deformed.shape == asset.positions.shape
+    assert np.isfinite(deformed).all()
