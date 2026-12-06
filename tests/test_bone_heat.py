@@ -44,3 +44,12 @@ def test_rejects_non_triangular_faces_and_unseeded_isolated_vertices():
         generate_bone_heat_weights(positions[:3], np.array([[0, 1, 2, 0]]), ("root",), {"root": {0: 1}})
     with pytest.raises(ValueError, match="component"):
         generate_bone_heat_weights(positions, np.array([[0, 1, 2]]), ("root",), {"root": {0: 1}})
+
+
+def test_result_converts_to_canonical_skin_weights():
+    positions, faces = _quad()
+    result = generate_bone_heat_weights(positions, faces, ("root", "tip"),
+                                        {"root": {0: 1.0}, "tip": {2: 1.0}})
+    skin = result.to_skin_weights()
+    assert skin.joint_names == ("root", "tip")
+    assert skin.validate(len(positions)) == []
