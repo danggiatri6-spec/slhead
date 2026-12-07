@@ -1,12 +1,8 @@
-"""Small FastAPI bridge for the native Linden head preview core.
-
-The service accepts the official source trio (one base .llm, avatar_lad.xml,
-avatar_skeleton.xml), retains source data per session, and evaluates real
-avatar_lad Morph records. It deliberately does not synthesize missing targets.
-"""
+"""FastAPI bridge for native Linden multi-mesh, Morph and skin preview."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -16,14 +12,16 @@ from pydantic import BaseModel, Field
 from core.sl.avatar_lad_xml import parse_linden_avatar_lad
 from core.sl.llm import parse_llm
 from core.sl.morph_binding import (
-    apply_linden_morph_parameters,
+    apply_linden_morph_attributes,
+    deform_linden_llm_mesh_appearance,
     resolve_linden_morph_bindings,
 )
 from core.sl.skeleton_xml import parse_linden_skeleton
 
 
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
-app = FastAPI(title="SLHead Studio API", version="0.1.0")
+MAX_MESHES_PER_SESSION = 12
+app = FastAPI(title="SLHead Studio API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -34,9 +32,8 @@ app.add_middleware(
 
 @dataclass
 class PreviewSession:
-    mesh_file: str
-    llm_mesh: object
-    asset: object
+    llm_meshes: dict
+    assets: dict
     avatar_definition: object
     skeleton: object
     bindings: tuple
@@ -63,53 +60,89 @@ async def _read_upload(upload: UploadFile, expected_suffix: str) -> bytes:
 
 
 def _payload(session: PreviewSession, values: dict[int, float], sex: str) -> dict:
-    positions = apply_linden_morph_parameters(
-        session.asset, session.bindings, values,
-        mesh_file=session.mesh_file, sex=sex,
-    )
+    meshes = []
+    for mesh_file, llm_mesh in session.llm_meshes.items():
+        # This is the native Viewer path: evaluate avatar_lad skeleton
+        # distortions, construct the Viewer joint palette (including the
+        # synthetic avatar-root slot), apply vertex Morphs, then packed-weight
+        # skinning. It is not the COLLADA inverse-bind path.
+        positions = deform_linden_llm_mesh_appearance(
+            session.avatar_definition,
+            session.skeleton,
+            session.llm_meshes,
+            session.assets,
+            values,
+            mesh_file=mesh_file,
+            sex=sex,
+        )
+        attributes = apply_linden_morph_attributes(
+            llm_mesh,
+            session.bindings,
+            values,
+            definition=session.avatar_definition,
+            mesh_file=mesh_file,
+            sex=sex,
+        )
+        meshes.append({
+            "mesh_file": mesh_file,
+            "positions": positions.tolist(),
+            "faces": llm_mesh.faces.tolist(),
+            "uvs": attributes.tex_coords.tolist(),
+            "vertex_count": int(len(positions)),
+            "face_count": int(len(llm_mesh.faces)),
+        })
     return {
-        "positions": positions.tolist(),
-        "faces": session.llm_mesh.faces.tolist(),
-        "uvs": session.llm_mesh.tex_coords.tolist(),
-        "vertex_count": int(len(positions)),
-        "face_count": int(len(session.llm_mesh.faces)),
+        "meshes": meshes,
+        "vertex_count": sum(item["vertex_count"] for item in meshes),
+        "face_count": sum(item["face_count"] for item in meshes),
     }
 
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "engine": "native-llm", "sessions": len(SESSIONS)}
+    return {"ok": True, "engine": "native-llm-morph-skin", "sessions": len(SESSIONS)}
 
 
 @app.post("/api/sessions")
 async def create_session(
-    mesh: UploadFile = File(...),
+    meshes: list[UploadFile] = File(...),
     avatar_lad: UploadFile = File(...),
     skeleton: UploadFile = File(...),
 ) -> dict:
-    mesh_bytes, lad_bytes, skeleton_bytes = await _read_upload(mesh, ".llm"), await _read_upload(avatar_lad, ".xml"), await _read_upload(skeleton, ".xml")
+    if not meshes or len(meshes) > MAX_MESHES_PER_SESSION:
+        raise HTTPException(400, f"Select between 1 and {MAX_MESHES_PER_SESSION} base LLM meshes")
+    lad_bytes = await _read_upload(avatar_lad, ".xml")
+    skeleton_bytes = await _read_upload(skeleton, ".xml")
+    llm_meshes = {}
+    assets = {}
     try:
-        llm_mesh = parse_llm(mesh_bytes)
-        if llm_mesh.is_lod or llm_mesh.positions is None:
-            raise ValueError("Preview requires a base .llm mesh, not an LOD file")
-        mesh_file = (mesh.filename or "avatar_head.llm").replace("\\", "/").rsplit("/", 1)[-1]
-        asset = llm_mesh.to_mesh_asset(mesh_file)
         definition = parse_linden_avatar_lad(lad_bytes)
         rig = parse_linden_skeleton(skeleton_bytes)
-        resolution = resolve_linden_morph_bindings(definition, {mesh_file: llm_mesh})
-        bindings = resolution.by_mesh.get(mesh_file, ())
-        directly_editable = {
-            p.parameter_id for p in definition.parameters
-            if p.kind == "morph" and p.mesh_file and p.mesh_file.replace("\\", "/").rsplit("/", 1)[-1] == mesh_file
-        }
-        available_ids = {item.parameter_id for item in bindings}
-        missing_direct = sorted(directly_editable - available_ids)
-        if missing_direct:
-            # Missing targets remain visible as diagnostics, never fake sliders.
-            pass
-        session = PreviewSession(mesh_file, llm_mesh, asset, definition, rig, bindings)
+        for upload in meshes:
+            raw = await _read_upload(upload, ".llm")
+            mesh = parse_llm(raw)
+            if mesh.is_lod or mesh.positions is None:
+                raise ValueError(f"{upload.filename}: preview requires a base .llm mesh, not an LOD file")
+            mesh_file = PurePosixPath((upload.filename or "avatar_head.llm").replace("\\", "/")).name
+            if mesh_file in llm_meshes:
+                raise ValueError(f"Duplicate mesh filename: {mesh_file}")
+            llm_meshes[mesh_file] = mesh
+            assets[mesh_file] = mesh.to_mesh_asset(mesh_file)
+
+        resolution = resolve_linden_morph_bindings(definition, llm_meshes)
+        # A selected mesh may have no editable parameters (e.g. lashes); it
+        # remains part of the rendered avatar. Missing unrelated avatar files
+        # are diagnostics, not import blockers.
+        session = PreviewSession(
+            llm_meshes=llm_meshes,
+            assets=assets,
+            avatar_definition=definition,
+            skeleton=rig,
+            bindings=resolution.bindings,
+        )
+        preview = _payload(session, {}, "both")
     except Exception as exc:
-        raise HTTPException(422, f"Cannot initialize Linden preview: {exc}") from exc
+        raise HTTPException(422, f"Cannot initialize native Linden avatar preview: {exc}") from exc
 
     session_id = str(uuid4())
     SESSIONS[session_id] = session
@@ -123,19 +156,19 @@ async def create_session(
             "maximum": item.maximum,
             "default": item.default,
             "sex": item.sex,
+            "mesh_file": item.mesh_file,
         }
-        for item in bindings
+        for item in resolution.bindings
     ]
-    defaults = {item.parameter_id: item.default for item in bindings}
     return {
         "session_id": session_id,
-        "mesh_file": mesh_file,
+        "mesh_files": list(llm_meshes),
         "parameters": parameters,
         "missing_morphs": [{"mesh": m, "name": n} for m, n in resolution.missing_morphs],
         "missing_meshes": [{"parameter": p, "mesh": m} for p, m in resolution.missing_meshes],
-        "preview": _payload(session, defaults, "both"),
+        "preview": preview,
         "skeleton_bones": len(rig.bones),
-        "note": "Preview uses real vertex Morph records. Skinning and Viewer upload acceptance are separate validation stages.",
+        "note": "Preview applies native avatar_lad skeletal distortions, LLM Morphs and Viewer packed-weight skinning. Viewer upload acceptance is not implied.",
     }
 
 
@@ -151,7 +184,7 @@ def update_morphs(session_id: str, update: MorphUpdate) -> dict:
     try:
         return _payload(session, update.values, update.sex)
     except Exception as exc:
-        raise HTTPException(422, f"Morph evaluation failed: {exc}") from exc
+        raise HTTPException(422, f"Native Morph/skin evaluation failed: {exc}") from exc
 
 
 @app.delete("/api/sessions/{session_id}")
