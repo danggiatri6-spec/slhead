@@ -3,12 +3,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+import io
+import os
+import subprocess
 import sys
+import tempfile
 from uuid import uuid4
 
 import numpy as np
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -254,6 +259,53 @@ def update_morphs(session_id: str, update: MorphUpdate) -> dict:
         return _payload(session, update.values, update.sex)
     except Exception as exc:
         raise HTTPException(422, f"Native Morph/skin evaluation failed: {exc}") from exc
+
+
+@app.post("/api/rigging/auto")
+async def auto_rig_mesh(
+    mesh: UploadFile = File(...),
+    blender_executable: str = Form(...),
+):
+    """Bind an imported mesh to the bundled Linden skeleton using Blender headless."""
+    filename = PurePosixPath((mesh.filename or "head.obj").replace("\\\\", "/")).name
+    suffix = Path(filename).suffix.lower()
+    supported = {".obj", ".fbx", ".glb", ".gltf", ".dae", ".ply", ".stl", ".blend"}
+    if suffix not in supported:
+        raise HTTPException(415, "Supported formats: OBJ, FBX, GLB, GLTF, DAE, PLY, STL, BLEND")
+    data = await mesh.read(MAX_UPLOAD_BYTES + 1)
+    if not data:
+        raise HTTPException(400, "Uploaded mesh is empty")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Upload exceeds 64 MiB limit")
+    if not blender_executable.strip():
+        raise HTTPException(400, "Select the Blender executable to run headless auto-rigging")
+    blender = Path(blender_executable.strip()).expanduser()
+    if not blender.is_file():
+        raise HTTPException(400, "Blender executable path does not exist")
+    worker = _BUNDLE_ROOT / "core" / "blender" / "auto_rig.py"
+    skeleton = _DEFAULT_AVATAR_DIR / "avatar_skeleton.xml"
+    if not worker.is_file() or not skeleton.is_file():
+        raise HTTPException(500, "Bundled Linden skeleton or Blender worker is missing")
+    with tempfile.TemporaryDirectory(prefix="slhead-rig-") as temp:
+        source = Path(temp) / ("source" + suffix)
+        output = Path(temp) / "slhead_rigged.dae"
+        source.write_bytes(data)
+        try:
+            completed = subprocess.run(
+                [str(blender), "-b", "--python", str(worker), "--",
+                 str(source), str(skeleton), str(output)],
+                capture_output=True, text=True, timeout=240, check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise HTTPException(504, "Blender auto-rigging timed out after 240 seconds") from exc
+        if completed.returncode != 0 or not output.is_file():
+            detail = (completed.stderr or completed.stdout or "Unknown Blender error")[-5000:]
+            raise HTTPException(422, "Automatic Linden rigging failed: " + detail)
+        payload = output.read_bytes()
+    return StreamingResponse(
+        io.BytesIO(payload), media_type="model/vnd.collada+xml",
+        headers={"Content-Disposition": 'attachment; filename="slhead_rigged.dae"'},
+    )
 
 
 @app.delete("/api/sessions/{session_id}")
