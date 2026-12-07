@@ -88,6 +88,42 @@ def normalize_vertex_weights(mesh, max_influences=4):
         for weight, group in kept:
             group.add([vertex.index], weight / total, "REPLACE")
 
+def assign_rigid_weights(mesh, armature, bone_name):
+    """Assign rigid accessory geometry to one semantic Linden face joint."""
+    bone_names = {bone.name for bone in armature.data.bones}
+    if bone_name not in bone_names:
+        raise RuntimeError("Required Linden joint is missing: " + bone_name)
+    group = mesh.vertex_groups.get(bone_name) or mesh.vertex_groups.new(name=bone_name)
+    all_indices = [vertex.index for vertex in mesh.data.vertices]
+    for existing in list(mesh.vertex_groups):
+        if existing.index != group.index and all_indices:
+            existing.remove(all_indices)
+    if all_indices:
+        group.add(all_indices, 1.0, "REPLACE")
+
+
+def accessory_joint(mesh, armature):
+    """Choose stable rigid bindings for eyes, teeth and lashes by object name."""
+    label = mesh.name.lower().replace("_", " ").replace("-", " ")
+    bones = {bone.name for bone in armature.data.bones}
+    if "lash" in label or "eyelash" in label:
+        return "mHead"
+    if "teeth" in label or "tooth" in label:
+        if "upper" in label and "mFaceTeethUpper" in bones:
+            return "mFaceTeethUpper"
+        if "lower" in label and "mFaceTeethLower" in bones:
+            return "mFaceTeethLower"
+        return "mFaceJaw" if "mFaceJaw" in bones else "mHead"
+    if "eye" in label or "eyeball" in label:
+        if "left" in label:
+            return "mEyeLeft"
+        if "right" in label:
+            return "mEyeRight"
+        center_x = sum((mesh.matrix_world @ vertex.co).x for vertex in mesh.data.vertices) / max(1, len(mesh.data.vertices))
+        return "mEyeLeft" if center_x >= 0 else "mEyeRight"
+    return None
+
+
 def main():
     input_path, skeleton_path, output_path = args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -120,6 +156,13 @@ def main():
         mesh.select_set(True)
         arm.select_set(True)
         bpy.context.view_layer.objects.active = arm
+        joint = accessory_joint(mesh, arm)
+        if joint:
+            assign_rigid_weights(mesh, arm, joint)
+            mesh.parent = arm
+            modifier = mesh.modifiers.new(name="LindenArmature", type="ARMATURE")
+            modifier.object = arm
+            continue
         try:
             bpy.ops.object.parent_set(type="ARMATURE_AUTO")
         except RuntimeError as exc:
