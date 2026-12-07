@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import uuid4
 
-import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from core.sl.avatar_lad_xml import parse_linden_avatar_lad
@@ -24,6 +24,12 @@ from core.sl.skeleton_xml import parse_linden_skeleton
 
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 app = FastAPI(title="SLHead Studio API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type"],
+)
 
 
 @dataclass
