@@ -3,7 +3,7 @@ import struct
 import numpy as np
 import pytest
 
-from core.sl.llm import LlmFormatError, parse_llm
+from core.sl.llm import LlmFormatError, bind_linden_lod_mesh, parse_llm
 from core.asset.model import SparseMorphTarget
 
 
@@ -57,9 +57,8 @@ def make_lod_llm():
     data += _vecs([1, 1, 1])
     data += struct.pack("<H", 1)
     data += struct.pack("<hhh", 0, 1, 2)
-    data += struct.pack("<H", 0)
-    data += _fixed("End Morphs", 64)
-    data += struct.pack("<i", 0)
+    # Viewer LOD payload ends immediately after its face indices. It does not
+    # contain base-mesh skin-joint names, Morph sentinel, or remap table.
     return bytes(data)
 
 
@@ -151,3 +150,27 @@ def test_reject_linden_weight_slot_outside_expanded_joint_table():
     )
     with pytest.raises(LlmFormatError, match="outside the expanded table"):
         parsed.to_skin_weights((("mRoot", "mHead"), ("mHead", None)))
+
+
+
+def test_bind_lod_faces_to_base_vertices_and_resolve_viewer_shared_uv_remaps():
+    base = parse_llm(make_base_llm())
+    lod = parse_llm(make_lod_llm(), is_lod=True)
+    binding = bind_linden_lod_mesh(base, lod)
+
+    np.testing.assert_array_equal(binding.faces, [[0, 1, 2]])
+    assert binding.uv_index_for_vertex(0) == 1
+    assert binding.uv_index_for_vertex(1) == 1
+    assert binding.uv_index_for_vertex(2) == 2
+    assert binding.shared_vertex_uv_indices == {0: 1}
+
+
+def test_lod_binding_rejects_faces_outside_base_vertex_arrays():
+    base = parse_llm(make_base_llm())
+    raw = bytearray(make_lod_llm())
+    raw[-6:] = struct.pack("<hhh", 0, 1, 3)
+    lod = parse_llm(bytes(raw), is_lod=True)
+    from core.sl.llm import bind_linden_lod_mesh
+
+    with pytest.raises(LlmFormatError, match="outside base mesh"):
+        bind_linden_lod_mesh(base, lod)
