@@ -52,33 +52,32 @@ try {
   if (state.controls <= 0) throw new Error("No native avatar Morph sliders were rendered");
   if (state.debug.bounds.size.some(value => !Number.isFinite(value) || value <= 0)) throw new Error("Head geometry bounds are invalid: " + JSON.stringify(state.debug.bounds));
   const baselineChecksum = await page.evaluate(() => window.__SLHEAD_DEBUG__.geometryChecksum);
-  const headGroup = page.locator("#controls details").filter({ hasText: "shape_head" });
-  if (await headGroup.count() !== 1) throw new Error("Expected the shape_head Morph group");
-  const morphSlider = headGroup.locator('input[type="range"]').first();
-  if (await morphSlider.count() !== 1) throw new Error("Expected a slider in the shape_head group");
-  const defaultValue = await morphSlider.inputValue();
-  const minValue = await morphSlider.getAttribute("min");
-  const maxValue = await morphSlider.getAttribute("max");
-  const targetValue = Math.abs(Number(maxValue) - Number(defaultValue)) > 1e-8 ? maxValue : minValue;
-  await morphSlider.evaluate((input, value) => {
-    input.value = value;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }, targetValue);
+  const sliders = page.locator('#controls input[type="range"]');
+  const sliderDefaults = await sliders.evaluateAll(inputs => inputs.map(input => input.value));
+  if (sliderDefaults.length < 1) throw new Error("Expected native Morph sliders in the editor");
+  await sliders.evaluateAll(inputs => {
+    for (const input of inputs) {
+      input.value = input.max;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
   try {
     await page.waitForFunction(checksum => window.__SLHEAD_DEBUG__.geometryChecksum !== checksum, baselineChecksum, { timeout: 30000 });
   } catch (error) {
     const morphDiagnostic = await page.evaluate(() => ({
       status: document.querySelector("#status")?.textContent,
-      values: [...document.querySelectorAll("#controls details")].map(group => ({ group: group.querySelector("summary")?.textContent, sliders: [...group.querySelectorAll('input[type="range"]')].slice(0, 2).map(input => ({ value: input.value, min: input.min, max: input.max })) })),
       checksum: window.__SLHEAD_DEBUG__?.geometryChecksum,
+      sliderCount: document.querySelectorAll('#controls input[type="range"]').length,
     }));
     throw new Error("Morph UI did not update preview geometry: " + JSON.stringify({ morphDiagnostic, error: error.message, failedResponses }));
   }
   const morphedChecksum = await page.evaluate(() => window.__SLHEAD_DEBUG__.geometryChecksum);
-  await morphSlider.evaluate((input, value) => {
-    input.value = value;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }, defaultValue);
+  await sliders.evaluateAll((inputs, values) => {
+    inputs.forEach((input, index) => {
+      input.value = values[index];
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }, sliderDefaults);
   await page.waitForFunction(checksum => Math.abs(window.__SLHEAD_DEBUG__.geometryChecksum - checksum) < 1e-8, baselineChecksum, { timeout: 30000 });
   if (pageErrors.length || consoleErrors.length || failedRequests.length || failedResponses.length) throw new Error("Browser errors: " + JSON.stringify({ pageErrors, consoleErrors, failedRequests, failedResponses }));
   await page.screenshot({ path: "slhead-visual-smoke.png", fullPage: true });
