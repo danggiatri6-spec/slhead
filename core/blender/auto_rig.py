@@ -198,7 +198,25 @@ def main():
         pass
     if not hasattr(bpy.ops.wm, "collada_export"):
         raise RuntimeError("This Blender build has no COLLADA exporter. Install/enable the COLLADA I/O extension.")
-    bpy.ops.wm.collada_export(filepath=output_path, selected=True, include_armatures=True, include_shapekeys=True)
+    # Match Blender 4.5's COLLADA Second Life rigged export conventions:
+    # avatar forward is exported along -X with Z up, orientation is baked into
+    # the exported asset, and OpenSim/SL bone-orientation compatibility is on.
+    # Keep animations off: this is a static bind-pose rigged mesh export.
+    bpy.ops.wm.collada_export(
+        filepath=output_path,
+        selected=True,
+        include_children=True,
+        include_armatures=True,
+        include_shapekeys=True,
+        deform_bones_only=False,
+        include_animations=False,
+        export_global_forward_selection="-X",
+        export_global_up_selection="Z",
+        apply_global_orientation=True,
+        open_sim=True,
+        triangulate=True,
+        export_object_transformation_type_selection="matrix",
+    )
     if not os.path.isfile(output_path) or os.path.getsize(output_path) < 512:
         raise RuntimeError("COLLADA exporter did not produce a valid output file")
     print("SLHEAD_AUTO_RIG_OK bones=%d meshes=%d" % (len(names), len(meshes)))
