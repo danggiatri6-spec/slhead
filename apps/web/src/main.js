@@ -9,10 +9,13 @@ const count = document.querySelector("#count");
 const diagnostics = document.querySelector("#diagnostics");
 let sessionId = null;
 let parameterValues = {};
+let updateTimer = null;
+let requestVersion = 0;
+
 const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x171b22);
 const meshGroup = new THREE.Group();
 scene.add(meshGroup);
-scene.background = new THREE.Color(0x171b22);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
 camera.position.set(0, 0, 2.4);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -24,7 +27,9 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x667080, 2));
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
 keyLight.position.set(2, 3, 4);
 scene.add(keyLight);
-const material = new THREE.MeshStandardMaterial({ color: 0xc8a88e, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
+const material = new THREE.MeshStandardMaterial({
+  color: 0xc8a88e, roughness: 0.82, metalness: 0, side: THREE.DoubleSide,
+});
 const grid = new THREE.GridHelper(2, 20, 0x3a414d, 0x282e38);
 grid.position.y = -0.9;
 scene.add(grid);
@@ -39,7 +44,10 @@ function resize() {
 }
 new ResizeObserver(resize).observe(document.querySelector("#viewer"));
 resize();
-renderer.setAnimationLoop(() => { orbit.update(); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => {
+  orbit.update();
+  renderer.render(scene, camera);
+});
 
 function setStatus(message, error = false) {
   status.textContent = message;
@@ -54,10 +62,10 @@ function showPreview(data, fitCamera = false) {
   for (const item of data.meshes || []) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(item.positions.flat(), 3));
-    if (item.uvs?.length) geometry.setAttribute("uv", new THREE.Float32BufferAttribute(item.uvs.flat(), 2));
+    if (item.uvs?.length) {
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(item.uvs.flat(), 2));
+    }
     geometry.setIndex(item.faces.flat());
-    // Recompute normals after Morph and skin deformation; this keeps lighting
-    // consistent with the deformed surface even when LLM normal deltas exist.
     geometry.computeVertexNormals();
     const object = new THREE.Mesh(geometry, material);
     object.name = item.mesh_file;
@@ -75,3 +83,108 @@ function showPreview(data, fitCamera = false) {
   }
 }
 
+function renderControls(parameters) {
+  controlsRoot.replaceChildren();
+  parameterValues = {};
+  count.textContent = `${parameters.length} available`;
+  if (!parameters.length) {
+    controlsRoot.innerHTML = '<p class="empty">No editable avatar_lad Morphs were found in the selected meshes.</p>';
+    return;
+  }
+  const groups = new Map();
+  for (const p of parameters) {
+    const group = p.group || "Other";
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(p);
+    parameterValues[p.id] = p.default;
+  }
+  for (const [name, items] of groups) {
+    const section = document.createElement("details");
+    section.open = name.toLowerCase().includes("face") || name.toLowerCase().includes("head");
+    const summary = document.createElement("summary");
+    summary.textContent = name;
+    section.append(summary);
+    for (const p of items) {
+      const row = document.createElement("label");
+      row.className = "slider-row";
+      const heading = document.createElement("span");
+      heading.className = "slider-heading";
+      const title = document.createElement("span");
+      title.textContent = p.label || p.name;
+      const value = document.createElement("output");
+      value.textContent = Number(p.default).toFixed(2);
+      heading.append(title, value);
+      const input = document.createElement("input");
+      input.type = "range";
+      input.min = p.minimum;
+      input.max = p.maximum;
+      input.step = (p.maximum - p.minimum) / 200 || 0.01;
+      input.value = p.default;
+      input.addEventListener("input", () => {
+        parameterValues[p.id] = Number(input.value);
+        value.textContent = Number(input.value).toFixed(2);
+        scheduleMorphUpdate();
+      });
+      row.append(heading, input);
+      section.append(row);
+    }
+    controlsRoot.append(section);
+  }
+}
+
+function scheduleMorphUpdate() {
+  clearTimeout(updateTimer);
+  const version = ++requestVersion;
+  updateTimer = setTimeout(async () => {
+    if (!sessionId) return;
+    try {
+      const response = await fetch(`${api}/api/sessions/${sessionId}/morphs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ values: parameterValues }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Morph update failed");
+      if (version === requestVersion) showPreview(result);
+    } catch (error) {
+      if (version === requestVersion) setStatus(error.message, true);
+    }
+  }, 90);
+}
+
+document.querySelector("#load").addEventListener("click", async () => {
+  const meshFiles = [...document.querySelector("#mesh").files];
+  const lad = document.querySelector("#lad").files[0];
+  const skeleton = document.querySelector("#skeleton").files[0];
+  if (!meshFiles.length || !lad || !skeleton) {
+    setStatus("Select at least one base mesh, avatar_lad.xml and avatar_skeleton.xml", true);
+    return;
+  }
+  const body = new FormData();
+  for (const mesh of meshFiles) body.append("meshes", mesh);
+  body.append("avatar_lad", lad);
+  body.append("skeleton", skeleton);
+  setStatus("Parsing and skinning native Linden meshes…");
+  document.querySelector("#load").disabled = true;
+  try {
+    if (sessionId) await fetch(`${api}/api/sessions/${sessionId}`, { method: "DELETE" });
+    const response = await fetch(`${api}/api/sessions`, { method: "POST", body });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Import failed");
+    sessionId = result.session_id;
+    requestVersion++;
+    renderControls(result.parameters);
+    showPreview(result.preview, true);
+    const missing = result.missing_morphs.length;
+    const missingMeshes = result.missing_meshes.length;
+    diagnostics.hidden = missing === 0 && missingMeshes === 0;
+    diagnostics.innerHTML = missing || missingMeshes
+      ? `<h3>Incomplete source set</h3><p>${missing} Morph records and ${missingMeshes} mesh references are unavailable in the selected files. Missing targets are not exposed as sliders.</p>`
+      : "";
+    setStatus(`Loaded ${result.mesh_files.length} meshes · ${result.preview.vertex_count.toLocaleString()} vertices · native skinning`);
+  } catch (error) {
+    setStatus(error.message, true);
+  } finally {
+    document.querySelector("#load").disabled = false;
+  }
+});
