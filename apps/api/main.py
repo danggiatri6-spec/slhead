@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import sys
+import threading
+from urllib.request import urlopen
 from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -26,6 +28,40 @@ MAX_MESHES_PER_SESSION = 12
 _BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 _DEFAULT_AVATAR_DIR = _BUNDLE_ROOT / "apps" / "desktop" / "assets" / "default-avatar"
 _DEFAULT_MESHES = ("avatar_head.llm", "avatar_eye.llm", "avatar_eyelashes.llm")
+_VIEWER_ASSET_BASE = "https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character"
+_DEFAULT_AVATAR_LOCK = threading.Lock()
+_DEFAULT_AVATAR_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _ensure_default_avatar_assets() -> list[str]:
+    """Bootstrap official default avatar files for source checkouts.
+
+    Desktop builds already carry these pinned files. A source checkout does
+    not, so fetch the same pinned Viewer assets automatically on first use.
+    """
+    required = (*_DEFAULT_MESHES, "avatar_lad.xml", "avatar_skeleton.xml")
+    with _DEFAULT_AVATAR_LOCK:
+        for name in required:
+            destination = _DEFAULT_AVATAR_DIR / name
+            if destination.is_file() and destination.stat().st_size:
+                continue
+            temporary = destination.with_suffix(destination.suffix + ".download")
+            try:
+                with urlopen(f"{_VIEWER_ASSET_BASE}/{name}", timeout=30) as response:
+                    payload = response.read()
+                if not payload:
+                    raise ValueError("empty response")
+                if name.endswith(".llm") and not payload.startswith(b"Linden Binary Mesh 1.0"):
+                    raise ValueError(f"{name} is not a Linden Binary Mesh")
+                if name.endswith(".xml") and b"<" not in payload[:256]:
+                    raise ValueError(f"{name} is not XML")
+                temporary.write_bytes(payload)
+                temporary.replace(destination)
+            except Exception:
+                temporary.unlink(missing_ok=True)
+                # Continue so the response can identify every unavailable file.
+                continue
+    return [name for name in required if not (_DEFAULT_AVATAR_DIR / name).is_file()]
 app = FastAPI(title="SLHead Studio API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
@@ -117,8 +153,7 @@ def health() -> dict:
 
 @app.get("/api/default-avatar")
 def default_avatar_assets() -> dict:
-    required = (*_DEFAULT_MESHES, "avatar_lad.xml", "avatar_skeleton.xml")
-    missing = [name for name in required if not (_DEFAULT_AVATAR_DIR / name).is_file()]
+    missing = _ensure_default_avatar_assets()
     if missing:
         return {"available": False, "missing": missing, "meshes": []}
     return {
