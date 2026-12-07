@@ -70,3 +70,15 @@ def test_viewer_skin_offset_pivot_is_preserved_separately_from_joint_position():
     transforms = build_rest_transforms(skeleton)
     assert transforms.bone_skin_offsets["mHead"] == pytest.approx((9, 8, 7))
     assert tuple(row[3] for row in transforms.bone_world["mHead"][:3]) == pytest.approx((1, 2, 3))
+
+
+def test_viewer_total_skin_offset_sums_only_base_joint_pivots():
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="3" num_collision_volumes="0">
+      <bone name="root" pos="0 0 0" pivot="1 0 0" support="base">
+        <bone name="neck" pos="0 1 0" pivot="0 2 0" support="base">
+          <bone name="face" pos="0 0 1" pivot="0 0 3" support="extended"/>
+        </bone>
+      </bone>
+    </linden_skeleton>""")
+    transforms = build_rest_transforms(skeleton)
+    assert transforms.bone_total_skin_offsets["face"] == pytest.approx((1, 2, 0))
