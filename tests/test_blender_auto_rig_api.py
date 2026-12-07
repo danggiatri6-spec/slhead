@@ -16,7 +16,8 @@ def test_auto_rig_endpoint_uses_bundled_linden_skeleton_and_returns_dae(monkeypa
         source, skeleton, output = map(Path, command[-3:])
         assert source.suffix == ".obj"
         assert skeleton == api._DEFAULT_AVATAR_DIR / "avatar_skeleton.xml"
-        output.write_bytes(b"<?xml version='1.0'?>" + b" " * 600)
+        dae = b'<COLLADA><controller><vertex_weights><vcount>1</vcount></vertex_weights></controller><node type="JOINT"/></COLLADA>'
+        output.write_bytes(dae + b" " * 600)
         return type("Completed", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(api.subprocess, "run", fake_run)
@@ -29,7 +30,7 @@ def test_auto_rig_endpoint_uses_bundled_linden_skeleton_and_returns_dae(monkeypa
         return b"".join([chunk async for chunk in response.body_iterator])
 
     payload = asyncio.run(run())
-    assert payload.startswith(b"<?xml")
+    assert payload.startswith(b"<COLLADA>")
     assert len(payload) > 512
 
 
