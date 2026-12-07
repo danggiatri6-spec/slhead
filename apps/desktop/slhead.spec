@@ -16,7 +16,7 @@ a = Analysis(
     [str(ROOT / "apps" / "desktop" / "launcher.py")],
     pathex=[str(ROOT)],
     binaries=[],
-    datas=[(str(WEB_DIST), "apps/web/dist"), (str(DEFAULT_AVATAR), "apps/desktop/assets/default-avatar")],
+    datas=[(str(WEB_DIST), "apps/web/dist"), (str(DEFAULT_AVATAR), "apps/desktop/assets/default-avatar"), (str(ROOT / "core" / "blender" / "auto_rig.py"), "core/blender")],
     hiddenimports=(
         collect_submodules("uvicorn")
         + collect_submodules("fastapi")
