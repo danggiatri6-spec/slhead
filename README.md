@@ -40,7 +40,7 @@ The Windows CI job downloads the pinned official Viewer avatar assets and builds
 
 ### Run from source
 
-Python 3.11+ and Node.js 20+:
+Python 3.11+ and Node.js 20+. The first editor launch automatically downloads the same pinned official Viewer head, eye, eyelash, `avatar_lad.xml` and skeleton assets into `apps/desktop/assets/default-avatar` if they are not already present. Internet access is required only for this first bootstrap; subsequent launches use the local files.
 
 ```bash
 python -m pip install -e ".[dev,api]"
