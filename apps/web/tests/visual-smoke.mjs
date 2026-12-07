@@ -38,7 +38,7 @@ try {
       meshCount: window.__SLHEAD_DEBUG__?.meshCount,
       sessionReady: window.__SLHEAD_DEBUG__?.sessionReady,
       vertexCount: window.__SLHEAD_DEBUG__?.vertexCount,
-      bounds: window.__SLHEAD_DEBUG__?.bounds,
+      bounds: window.__SLHEAD_DEBUG__?.bounds,\n      meshInfo: window.__SLHEAD_DEBUG__?.meshInfo,\n      camera: window.__SLHEAD_DEBUG__?.camera,
     },
     status: document.querySelector("#status")?.textContent,
     canvas: Boolean(document.querySelector("#viewer canvas")),
