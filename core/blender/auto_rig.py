@@ -211,7 +211,7 @@ def main():
             + ", ".join(missing_properties)
         )
     # Match Blender 4.5's COLLADA Second Life rigged export conventions:
-    # avatar forward is exported along -X with Z up, orientation is baked into
+    # avatar forward is exported along +X with Z up, orientation is baked into
     # the exported asset, and OpenSim/SL bone-orientation compatibility is on.
     # Keep animations off: this is a static bind-pose rigged mesh export.
     bpy.ops.wm.collada_export(
@@ -222,7 +222,7 @@ def main():
         include_shapekeys=True,
         deform_bones_only=False,
         include_animations=False,
-        export_global_forward_selection="-X",
+        export_global_forward_selection="X",
         export_global_up_selection="Z",
         apply_global_orientation=True,
         open_sim=True,
