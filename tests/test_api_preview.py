@@ -121,29 +121,24 @@ def test_official_bundled_avatar_assets_initialize_native_preview():
 
 
 
-def test_default_avatar_assets_bootstrap_for_source_checkout(monkeypatch, tmp_path):
-    """A source run must get a real built-in head without manual file selection."""
-    class Response:
-        def __init__(self, payload):
-            self.payload = payload
+def test_default_avatar_manifest_uses_vendored_assets_without_network(monkeypatch, tmp_path):
+    """A source checkout must load its committed default head assets offline."""
+    required = (
+        "avatar_head.llm",
+        "avatar_eye.llm",
+        "avatar_eyelashes.llm",
+        "avatar_lad.xml",
+        "avatar_skeleton.xml",
+    )
+    for name in required:
+        payload = b"Linden Binary Mesh 1.0" + b"\\x00" * 64 if name.endswith(".llm") else b"<avatar/>"
+        (tmp_path / name).write_bytes(payload)
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def read(self):
-            return self.payload
-
-    def fake_urlopen(url, timeout):
-        name = url.rsplit("/", 1)[-1]
-        if name.endswith(".llm"):
-            return Response(b"Linden Binary Mesh 1.0" + b"\x00" * 64)
-        return Response(b"<?xml version='1.0'?><avatar/>")
+    def no_network(*args, **kwargs):
+        raise AssertionError("default avatar loading must not access the network")
 
     monkeypatch.setattr(api, "_DEFAULT_AVATAR_DIR", tmp_path)
-    monkeypatch.setattr(api, "urlopen", fake_urlopen)
+    monkeypatch.setattr(api, "urlopen", no_network, raising=False)
 
     manifest = api.default_avatar_assets()
 
@@ -153,8 +148,5 @@ def test_default_avatar_assets_bootstrap_for_source_checkout(monkeypatch, tmp_pa
         "avatar_eye.llm",
         "avatar_eyelashes.llm",
     ]
-    assert (tmp_path / "avatar_head.llm").read_bytes().startswith(
-        b"Linden Binary Mesh 1.0"
-    )
-    assert (tmp_path / "avatar_lad.xml").is_file()
-    assert (tmp_path / "avatar_skeleton.xml").is_file()
+    assert manifest["avatar_lad"] == "avatar_lad.xml"
+    assert manifest["skeleton"] == "avatar_skeleton.xml"
