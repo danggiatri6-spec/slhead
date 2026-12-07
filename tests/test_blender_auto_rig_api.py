@@ -79,3 +79,8 @@ def test_blender_worker_rejects_versions_without_supported_collada_io():
     assert "version >= (5, 0, 0)" in worker
     assert "version < (4, 2, 0)" in worker
     assert "Blender 4.5 LTS" in worker
+    assert 'export_global_forward_selection="-X"' in worker
+    assert 'export_global_up_selection="Z"' in worker
+    assert "apply_global_orientation=True" in worker
+    assert "open_sim=True" in worker
+    assert "include_animations=False" in worker
