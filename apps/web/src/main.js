@@ -20,7 +20,7 @@ const meshGroup = new THREE.Group();
 // Rotate the complete native scene into Three.js Y-up while preserving +X front.
 meshGroup.rotation.x = -Math.PI / 2;
 scene.add(meshGroup);
-const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
 camera.up.set(0, 1, 0);
 camera.position.set(2.4, 0, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -215,7 +215,7 @@ document.querySelector("#load").addEventListener("click", async () => {
 });
 
 async function loadBuiltInAvatar() {
-  setStatus("Checking and preparing official Linden head assets…");
+  setStatus("Loading built-in Linden Head from local app assets…");
   document.querySelector("#load-default").disabled = true;
   try {
     const manifestResponse = await fetch(`${api}/api/default-avatar`);
@@ -230,7 +230,7 @@ async function loadBuiltInAvatar() {
       const heading = document.createElement("h3");
       heading.textContent = "Official Linden avatar could not be prepared";
       const detail = document.createElement("p");
-      detail.textContent = `Missing: ${missing}. Check the network connection and restart the editor; source builds download the pinned Viewer files on first launch. You can also load matching custom files below.`;
+      detail.textContent = `Missing: ${missing}. The bundled asset set is incomplete. Reinstall or rebuild from a complete source checkout; no runtime download is attempted. You can also load matching custom files under Advanced Import.`;
       diagnostics.append(heading, detail);
       throw new Error(`Built-in avatar unavailable: ${missing}`);
     }
