@@ -47,7 +47,7 @@ try {
     canvasSize: { width: document.querySelector("#viewer canvas")?.width, height: document.querySelector("#viewer canvas")?.height },
     controls: document.querySelectorAll('#controls input[type="range"]').length,
   }));
-  if (!state.debug.sessionReady || state.debug.meshCount !== 3 || state.debug.vertexCount <= 0) throw new Error("Native head geometry did not populate the viewport: " + JSON.stringify(state));
+  if (!state.debug.sessionReady || state.debug.meshCount !== 4 || state.debug.vertexCount <= 0) throw new Error("Native head geometry did not populate the viewport: " + JSON.stringify(state));
   if (!state.canvas || state.canvasSize.width < 200 || state.canvasSize.height < 200) throw new Error("Three.js viewport did not initialize: " + JSON.stringify(state));
   if (state.controls <= 0) throw new Error("No native avatar Morph sliders were rendered");
   if (state.debug.bounds.size.some(value => !Number.isFinite(value) || value <= 0)) throw new Error("Head geometry bounds are invalid: " + JSON.stringify(state.debug.bounds));
