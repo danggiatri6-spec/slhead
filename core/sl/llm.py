@@ -288,60 +288,58 @@ def parse_llm(source: LlmSource, *, is_lod: bool = False) -> LlmMesh:
         faces = _read_faces(reader, face_count, None)
 
     skin_joints: tuple[str, ...] = ()
-    if has_weights:
-        joint_count = reader.u16("skin joint count")
-        if is_lod and joint_count != 0:
-            raise LlmFormatError("LOD mesh skin joint count must be zero")
-        if joint_count > 4096:
-            raise LlmFormatError(f"Skin joint count exceeds safety limit: {joint_count}")
-        skin_joints = tuple(reader.fixed_string(64, f"skin joint name {i}") for i in range(joint_count))
-
     morphs: list[LlmMorph] = []
-    while True:
-        if len(data) - reader.offset < 64:
-            raise LlmFormatError("Missing 64-byte End Morphs sentinel")
-        name = reader.fixed_string(64, "morph name")
-        if name == "End Morphs":
-            break
-        if is_lod:
-            raise LlmFormatError("LOD mesh unexpectedly contains morph records")
-        count = reader.unpack("<i", f"{name} morph vertex count")[0]
-        if count < 0 or count > MAX_MORPH_VERTICES:
-            raise LlmFormatError(f"Morph {name!r} has invalid vertex count {count}")
-        if positions is None or count > len(positions):
-            raise LlmFormatError(f"Morph {name!r} has more records than base vertices")
-        records = []
-        seen_indices: set[int] = set()
-        for _ in range(count):
-            index = reader.unpack("<I", f"{name} vertex index")[0]
-            if index >= len(positions):
-                raise LlmFormatError(f"Morph {name!r} references vertex {index} outside base mesh")
-            if index in seen_indices:
-                raise LlmFormatError(f"Morph {name!r} repeats vertex index {index}")
-            seen_indices.add(index)
-            coord = tuple(reader.f32_array(3, f"{name} coordinate delta").tolist())
-            normal = tuple(reader.f32_array(3, f"{name} normal delta").tolist())
-            binormal = tuple(reader.f32_array(3, f"{name} binormal delta").tolist())
-            uv = tuple(reader.f32_array(2, f"{name} UV delta").tolist())
-            records.append(LlmMorphVertex(index, coord, normal, binormal, uv))
-        morphs.append(LlmMorph(name, tuple(records)))
-
     remaps: list[tuple[int, int]] = []
-    if len(data) - reader.offset >= 4:
-        remap_count = reader.unpack("<i", "vertex remap count")[0]
-        if remap_count < 0 or remap_count > MAX_VERTICES * 4:
-            raise LlmFormatError(f"Invalid vertex remap count: {remap_count}")
-        for _ in range(remap_count):
-            source_index, destination_index = reader.unpack("<ii", "vertex remap")
-            if source_index < 0 or destination_index < 0:
-                raise LlmFormatError("Vertex remap indices cannot be negative")
-            remaps.append((source_index, destination_index))
+    if not is_lod:
+        if has_weights:
+            joint_count = reader.u16("skin joint count")
+            if joint_count > 4096:
+                raise LlmFormatError(f"Skin joint count exceeds safety limit: {joint_count}")
+            skin_joints = tuple(
+                reader.fixed_string(64, f"skin joint name {i}")
+                for i in range(joint_count)
+            )
+
+        while True:
+            if len(data) - reader.offset < 64:
+                raise LlmFormatError("Missing 64-byte End Morphs sentinel")
+            name = reader.fixed_string(64, "morph name")
+            if name == "End Morphs":
+                break
+            count = reader.unpack("<i", f"{name} morph vertex count")[0]
+            if count < 0 or count > MAX_MORPH_VERTICES:
+                raise LlmFormatError(f"Morph {name!r} has invalid vertex count {count}")
+            if positions is None or count > len(positions):
+                raise LlmFormatError(f"Morph {name!r} has more records than base vertices")
+            records = []
+            seen_indices: set[int] = set()
+            for _ in range(count):
+                index = reader.unpack("<I", f"{name} vertex index")[0]
+                if index >= len(positions):
+                    raise LlmFormatError(f"Morph {name!r} references vertex {index} outside base mesh")
+                if index in seen_indices:
+                    raise LlmFormatError(f"Morph {name!r} repeats vertex index {index}")
+                seen_indices.add(index)
+                coord = tuple(reader.f32_array(3, f"{name} coordinate delta").tolist())
+                normal = tuple(reader.f32_array(3, f"{name} normal delta").tolist())
+                binormal = tuple(reader.f32_array(3, f"{name} binormal delta").tolist())
+                uv = tuple(reader.f32_array(2, f"{name} UV delta").tolist())
+                records.append(LlmMorphVertex(index, coord, normal, binormal, uv))
+            morphs.append(LlmMorph(name, tuple(records)))
+
+        if len(data) - reader.offset >= 4:
+            remap_count = reader.unpack("<i", "vertex remap count")[0]
+            if remap_count < 0 or remap_count > MAX_VERTICES * 4:
+                raise LlmFormatError(f"Invalid vertex remap count: {remap_count}")
+            for _ in range(remap_count):
+                source_index, destination_index = reader.unpack("<ii", "vertex remap")
+                if source_index < 0 or destination_index < 0:
+                    raise LlmFormatError("Vertex remap indices cannot be negative")
+                remaps.append((source_index, destination_index))
+
     trailing = len(data) - reader.offset
     if trailing:
-        raise LlmFormatError(f"Unexpected trailing data after LLM remaps: {trailing} bytes")
-
-    if is_lod and remaps:
-        raise LlmFormatError("LOD mesh remap count must be zero")
+        raise LlmFormatError(f"Unexpected trailing data after LLM payload: {trailing} bytes")
     return LlmMesh(
         is_lod=is_lod,
         has_weights=has_weights,
