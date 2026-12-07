@@ -112,6 +112,44 @@ jobs:
         working-directory: apps/web
         run: npm run build
 
+
+  visual-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install API and browser test dependencies
+        run: |
+          python -m pip install -e ".[api]"
+          cd apps/web
+          npm install
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Start local SLHead API with bundled Linden assets
+        run: |
+          nohup python -m uvicorn apps.api.main:app --host 127.0.0.1 --port 8765 > /tmp/slhead-api.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8765/api/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/slhead-api.log
+          exit 1
+      - name: Verify actual browser startup, native head geometry and Morph controls
+        working-directory: apps/web
+        run: node tests/visual-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SLHeadStudio-visual-smoke
+          path: apps/web/slhead-visual-smoke.png
+          if-no-files-found: ignore
+
   windows-desktop:
     runs-on: windows-latest
     steps:
