@@ -131,7 +131,7 @@ def test_default_avatar_manifest_uses_vendored_assets_without_network(monkeypatc
         "avatar_skeleton.xml",
     )
     for name in required:
-        payload = b"Linden Binary Mesh 1.0" + b"\\x00" * 64 if name.endswith(".llm") else b"<avatar/>"
+        payload = b"Linden Binary Mesh 1.0" + bytes(64) if name.endswith(".llm") else b"<avatar/>"
         (tmp_path / name).write_bytes(payload)
 
     def no_network(*args, **kwargs):
