@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import "./style.css";
 
-const api = import.meta.env.VITE_SLHEAD_API || "http://127.0.0.1:8000";
+const api = import.meta.env.VITE_SLHEAD_API || "";
 const status = document.querySelector("#status");
 const controlsRoot = document.querySelector("#controls");
 const count = document.querySelector("#count");
