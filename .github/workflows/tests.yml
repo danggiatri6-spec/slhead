@@ -38,6 +38,15 @@ jobs:
           for mesh in avatar_eyelashes avatar_eye avatar_hair avatar_upper_body avatar_lower_body avatar_skirt; do
             curl --fail --location --silent --show-error "$base/$mesh.llm" --output "/tmp/$mesh.llm"
           done
+      - name: Download official auxiliary avatar LOD meshes
+        run: |
+          base=https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character
+          for mesh in avatar_hair avatar_upper_body avatar_lower_body avatar_skirt; do
+            for level in 1 2 3 4; do
+              curl --fail --location --silent --show-error "$base/${mesh}_${level}.llm" --output "/tmp/${mesh}_${level}.llm"
+            done
+          done
+          curl --fail --location --silent --show-error "$base/avatar_eye_1.llm" --output /tmp/avatar_eye_1.llm
       - name: Download pinned official avatar skeleton
         run: |
           curl --fail --location --silent --show-error \
@@ -67,6 +76,23 @@ jobs:
           SLHEAD_OFFICIAL_UPPER_BODY_LLM: /tmp/avatar_upper_body.llm
           SLHEAD_OFFICIAL_LOWER_BODY_LLM: /tmp/avatar_lower_body.llm
           SLHEAD_OFFICIAL_SKIRT_LLM: /tmp/avatar_skirt.llm
+          SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_1: /tmp/avatar_hair_1.llm
+          SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_2: /tmp/avatar_hair_2.llm
+          SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_3: /tmp/avatar_hair_3.llm
+          SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_4: /tmp/avatar_hair_4.llm
+          SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_1: /tmp/avatar_upper_body_1.llm
+          SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_2: /tmp/avatar_upper_body_2.llm
+          SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_3: /tmp/avatar_upper_body_3.llm
+          SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_4: /tmp/avatar_upper_body_4.llm
+          SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_1: /tmp/avatar_lower_body_1.llm
+          SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_2: /tmp/avatar_lower_body_2.llm
+          SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_3: /tmp/avatar_lower_body_3.llm
+          SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_4: /tmp/avatar_lower_body_4.llm
+          SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_1: /tmp/avatar_skirt_1.llm
+          SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_2: /tmp/avatar_skirt_2.llm
+          SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_3: /tmp/avatar_skirt_3.llm
+          SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_4: /tmp/avatar_skirt_4.llm
+          SLHEAD_OFFICIAL_AVATAR_EYE_LOD_1: /tmp/avatar_eye_1.llm
           SLHEAD_OFFICIAL_AVATAR_LAD: /tmp/avatar_lad.xml
           SLHEAD_OFFICIAL_SKELETON: /tmp/avatar_skeleton.xml
           SLHEAD_BENTO_DAE: /tmp/bento_angel.dae
