@@ -157,6 +157,26 @@ jobs:
             if (-not $ready) { throw "Packaged API did not become healthy" }
             $page = Invoke-WebRequest "http://127.0.0.1:8765/" -TimeoutSec 10
             if ($page.StatusCode -ne 200 -or $page.Content -notmatch "SLHead Studio") { throw "Embedded editor page did not load" }
+            $manifest = Invoke-RestMethod "http://127.0.0.1:8765/api/default-avatar" -TimeoutSec 10
+            if ($manifest.available -ne $true -or $manifest.meshes.Count -ne 3) { throw "Bundled Linden avatar manifest is unavailable" }
+            $avatarDir = "apps/desktop/assets/default-avatar"
+            $form = @{
+              meshes = @(
+                Get-Item "$avatarDir/avatar_head.llm"
+                Get-Item "$avatarDir/avatar_eye.llm"
+                Get-Item "$avatarDir/avatar_eyelashes.llm"
+              )
+              avatar_lad = Get-Item "$avatarDir/avatar_lad.xml"
+              skeleton = Get-Item "$avatarDir/avatar_skeleton.xml"
+            }
+            $preview = Invoke-RestMethod -Uri "http://127.0.0.1:8765/api/sessions" -Method Post -Form $form -TimeoutSec 90
+            if ($preview.mesh_files.Count -ne 3 -or $preview.preview.vertex_count -le 0 -or $preview.preview.face_count -le 0) {
+              throw "Packaged native avatar import/deformation smoke test failed"
+            }
+            if ($preview.skeleton_bones -le 0 -or $preview.parameters.Count -le 0) {
+              throw "Packaged skeleton or avatar Morph definitions did not load"
+            }
+            Invoke-RestMethod -Uri "http://127.0.0.1:8765/api/sessions/$($preview.session_id)" -Method Delete | Out-Null
           } finally {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
           }
