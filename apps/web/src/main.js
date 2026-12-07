@@ -167,10 +167,7 @@ function scheduleMorphUpdate() {
   }, 90);
 }
 
-document.querySelector("#load").addEventListener("click", async () => {
-  const meshFiles = [...document.querySelector("#mesh").files];
-  const lad = document.querySelector("#lad").files[0];
-  const skeleton = document.querySelector("#skeleton").files[0];
+async function importAvatar(meshFiles, lad, skeleton) {
   if (!meshFiles.length || !lad || !skeleton) {
     setStatus("Select at least one base mesh, avatar_lad.xml and avatar_skeleton.xml", true);
     return;
@@ -181,6 +178,7 @@ document.querySelector("#load").addEventListener("click", async () => {
   body.append("skeleton", skeleton);
   setStatus("Parsing and skinning native Linden meshes…");
   document.querySelector("#load").disabled = true;
+  document.querySelector("#load-default").disabled = true;
   try {
     if (sessionId) await fetch(`${api}/api/sessions/${sessionId}`, { method: "DELETE" });
     const response = await fetch(`${api}/api/sessions`, { method: "POST", body });
@@ -201,8 +199,44 @@ document.querySelector("#load").addEventListener("click", async () => {
     setStatus(error.message, true);
   } finally {
     document.querySelector("#load").disabled = false;
+    document.querySelector("#load-default").disabled = false;
   }
+}
+
+document.querySelector("#load").addEventListener("click", async () => {
+  const meshFiles = [...document.querySelector("#mesh").files];
+  const lad = document.querySelector("#lad").files[0];
+  const skeleton = document.querySelector("#skeleton").files[0];
+  await importAvatar(meshFiles, lad, skeleton);
 });
+
+async function loadBuiltInAvatar() {
+  try {
+    const manifestResponse = await fetch(`${api}/api/default-avatar`);
+    const manifest = await manifestResponse.json();
+    if (!manifest.available) {
+      setStatus("Built-in avatar assets are not present in this source checkout; choose custom files.", true);
+      return;
+    }
+    const base = manifest.asset_base;
+    const fetchAsset = async name => {
+      const response = await fetch(`${base}/${name}`);
+      if (!response.ok) throw new Error(`Cannot load bundled asset: ${name}`);
+      return new File([await response.blob()], name);
+    };
+    const meshes = await Promise.all(manifest.meshes.map(fetchAsset));
+    const [lad, skeleton] = await Promise.all([
+      fetchAsset(manifest.avatar_lad),
+      fetchAsset(manifest.skeleton),
+    ]);
+    await importAvatar(meshes, lad, skeleton);
+  } catch (error) {
+    setStatus(error.message, true);
+  }
+}
+
+document.querySelector("#load-default").addEventListener("click", loadBuiltInAvatar);
+loadBuiltInAvatar();
 
 const textureInput = document.querySelector("#texture");
 textureInput.addEventListener("change", () => {
