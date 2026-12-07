@@ -343,8 +343,15 @@ async def auto_rig_mesh(
             if any(value < 1 for value in per_vertex):
                 raise HTTPException(422, "Export contains vertices without skin weights")
             declared = weights.get("count")
-            if declared is not None and int(declared) != len(per_vertex):
-                raise HTTPException(422, "COLLADA vertex_weights count does not match vcount")
+            if declared is not None:
+                try:
+                    declared_count = int(declared)
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(422, "COLLADA vertex_weights count is not an integer") from exc
+                if declared_count != len(per_vertex):
+                    raise HTTPException(422, "COLLADA vertex_weights count does not match vcount")
+            if any(offset < 0 for offset in offsets):
+                raise HTTPException(422, "COLLADA skin input contains a negative offset")
             stride = max(offsets) + 1
             if len(packed) != sum(per_vertex) * stride:
                 raise HTTPException(422, "COLLADA vertex_weights index data length is inconsistent")
