@@ -35,6 +35,12 @@ scene.add(keyLight);
 const material = new THREE.MeshStandardMaterial({
   color: 0xc8a88e, roughness: 0.82, metalness: 0, side: THREE.DoubleSide,
 });
+const eyeMaterial = new THREE.MeshStandardMaterial({
+  color: 0xe9e5dc, roughness: 0.28, metalness: 0, side: THREE.DoubleSide,
+});
+const eyelashMaterial = new THREE.MeshStandardMaterial({
+  color: 0x302722, roughness: 0.92, metalness: 0, side: THREE.DoubleSide,
+});
 const grid = new THREE.GridHelper(2, 20, 0x3a414d, 0x282e38);
 grid.position.y = -0.9;
 scene.add(grid);
@@ -77,8 +83,11 @@ function showPreview(data, fitCamera = false) {
     } else {
       geometry.computeVertexNormals();
     }
-    const object = new THREE.Mesh(geometry, material);
-    object.name = item.mesh_file;
+    const objectMaterial = item.mesh_file === "avatar_eye.llm"
+      ? eyeMaterial
+      : item.mesh_file === "avatar_eyelashes.llm" ? eyelashMaterial : material;
+    const object = new THREE.Mesh(geometry, objectMaterial);
+    object.name = item.instance_id || item.mesh_file;
     const transform = item.transform || {};
     const position = transform.position || [0, 0, 0];
     const rotation = transform.rotation_degrees_xyz || [0, 0, 0];
