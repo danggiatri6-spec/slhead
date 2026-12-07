@@ -211,13 +211,26 @@ document.querySelector("#load").addEventListener("click", async () => {
 });
 
 async function loadBuiltInAvatar() {
+  setStatus("Checking and preparing official Linden head assets…");
+  document.querySelector("#load-default").disabled = true;
   try {
     const manifestResponse = await fetch(`${api}/api/default-avatar`);
+    if (!manifestResponse.ok) {
+      throw new Error(`Default avatar request failed (HTTP ${manifestResponse.status})`);
+    }
     const manifest = await manifestResponse.json();
     if (!manifest.available) {
-      setStatus("Built-in avatar assets are not present in this source checkout; choose custom files.", true);
-      return;
+      const missing = (manifest.missing || []).join(", ") || "unknown assets";
+      diagnostics.hidden = false;
+      diagnostics.innerHTML = "";
+      const heading = document.createElement("h3");
+      heading.textContent = "Official Linden avatar could not be prepared";
+      const detail = document.createElement("p");
+      detail.textContent = `Missing: ${missing}. Check the network connection and restart the editor; source builds download the pinned Viewer files on first launch. You can also load matching custom files below.`;
+      diagnostics.append(heading, detail);
+      throw new Error(`Built-in avatar unavailable: ${missing}`);
     }
+    diagnostics.hidden = true;
     const base = manifest.asset_base;
     const fetchAsset = async name => {
       const response = await fetch(`${base}/${name}`);
@@ -232,6 +245,8 @@ async function loadBuiltInAvatar() {
     await importAvatar(meshes, lad, skeleton);
   } catch (error) {
     setStatus(error.message, true);
+  } finally {
+    document.querySelector("#load-default").disabled = false;
   }
 }
 
