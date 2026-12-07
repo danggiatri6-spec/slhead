@@ -17,7 +17,7 @@ All numeric fields are read as little-endian. The 24-byte signature accepts NUL 
 - Optional skin-joint name table.
 - Sparse Morph records: name, vertex index, coordinate delta, normal delta, binormal delta, UV delta.
 - `End Morphs` sentinel and optional vertex remap table.
-- LOD face-only layout, including the optional zero-sized skin-joint/sentinel/remap tail used by LOD assets.
+- Viewer LOD face-only layout. LOD files end after the face list; they do not contain base-mesh joint names, Morph sentinel, or remap table.
 - Bounds checks, finite-number checks, truncation checks, duplicate Morph index rejection, invalid face and remap checks.
 - Conversion of base geometry and coordinate Morph deltas into the canonical `MeshAsset`; source-space normals, binormals, detail UVs, packed weights, joint names and full Morph records are retained in metadata.
 
@@ -30,7 +30,7 @@ The test fetches the asset during CI; the binary asset is not copied into this r
 ## Deliberate limitations
 
 - Packed LLM weights use a 1-based expanded joint-pair slot in the integer part and a fractional interpolation between the primary joint and its following child. The reader now decodes these into canonical `SkinWeights` when the caller supplies the explicit mesh-specific expanded joint-pair table. The official head integration test validates its `mNeck -> mHead` chain and normalized influences. `build_linden_expanded_joint_pairs` now constructs the depth-first, branch-expanded table from `avatar_skeleton.xml` and the mesh's declared skin-joint subset. The official head integration test exercises this path using the pinned Viewer skeleton.
-- LOD meshes preserve face indices but are not expanded into standalone geometry. The caller must supply the referenced base mesh and apply the viewer's shared-vertex/remap rules.
+- `bind_linden_lod_mesh(base, lod)` binds the LOD face list to the base mesh without duplicating geometry. This follows `LLPolyMeshSharedData::setupLOD` and `LLPolyMesh` construction: coordinates, normals, binormals, UVs and weights are shared from the base mesh, while LOD faces remain in base-vertex index space. The base mesh's remap table is a separate source-to-destination lookup used by Viewer `getSharedVert()` when resolving UVs; it must not be applied as a blanket face-index reorder. CI downloads and checks all four official `avatar_head_1.llm` through `avatar_head_4.llm` files.
 - Source transform metadata is preserved without applying an unverified coordinate-system conversion.
 - Morph coordinate deltas are exposed as dense canonical deltas for the current mesh model. Normal, binormal and UV deltas remain available in the original sparse Morph records and are not yet evaluated by the preview pipeline.
 - This is a reader for Linden's built-in avatar mesh format, not an importer for user-uploaded COLLADA rigged attachments.
