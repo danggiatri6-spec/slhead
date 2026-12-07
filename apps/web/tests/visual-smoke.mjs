@@ -72,12 +72,8 @@ try {
     throw new Error("Morph UI did not update preview geometry: " + JSON.stringify({ morphDiagnostic, error: error.message, failedResponses }));
   }
   const morphedChecksum = await page.evaluate(() => window.__SLHEAD_DEBUG__.geometryChecksum);
-  await sliders.evaluateAll((inputs, values) => {
-    inputs.forEach((input, index) => {
-      input.value = values[index];
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  }, sliderDefaults);
+  await page.locator("#load-default").click();
+  await page.waitForFunction(() => (document.querySelector("#status")?.textContent || "").startsWith("Loaded 3 meshes"), null, { timeout: 90000 });
   await page.waitForFunction(checksum => Math.abs(window.__SLHEAD_DEBUG__.geometryChecksum - checksum) < 1e-8, baselineChecksum, { timeout: 30000 });
   if (pageErrors.length || consoleErrors.length || failedRequests.length || failedResponses.length) throw new Error("Browser errors: " + JSON.stringify({ pageErrors, consoleErrors, failedRequests, failedResponses }));
   await page.screenshot({ path: "slhead-visual-smoke.png", fullPage: true });
