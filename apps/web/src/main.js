@@ -66,12 +66,13 @@ function showPreview(data, fitCamera = false) {
     if (item.uvs?.length) {
       geometry.setAttribute("uv", new THREE.Float32BufferAttribute(item.uvs.flat(), 2));
     }
+    geometry.setIndex(item.faces.flat());
     if (item.normals?.length) {
       geometry.setAttribute("normal", new THREE.Float32BufferAttribute(item.normals.flat(), 3));
+      geometry.normalizeNormals();
     } else {
       geometry.computeVertexNormals();
     }
-    geometry.setIndex(item.faces.flat());
     const object = new THREE.Mesh(geometry, material);
     object.name = item.mesh_file;
     const transform = item.transform || {};
