@@ -129,7 +129,7 @@ async def create_session(
             llm_meshes[mesh_file] = mesh
             assets[mesh_file] = mesh.to_mesh_asset(mesh_file)
 
-        resolution = resolve_linden_morph_bindings(definition, llm_meshes)
+        resolution = resolve_linden_morph_bindings(definition, llm_meshes, mesh_files=set(llm_meshes))
         # A selected mesh may have no editable parameters (e.g. lashes); it
         # remains part of the rendered avatar. Missing unrelated avatar files
         # are diagnostics, not import blockers.
