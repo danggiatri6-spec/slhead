@@ -9,10 +9,9 @@ const count = document.querySelector("#count");
 const diagnostics = document.querySelector("#diagnostics");
 let sessionId = null;
 let parameterValues = {};
+const scene = new THREE.Scene();
 const meshGroup = new THREE.Group();
 scene.add(meshGroup);
-
-const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x171b22);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
 camera.position.set(0, 0, 2.4);
@@ -65,6 +64,7 @@ function showPreview(data, fitCamera = false) {
     meshGroup.add(object);
   }
   if (fitCamera && meshGroup.children.length) {
+    meshGroup.position.set(0, 0, 0);
     const bounds = new THREE.Box3().setFromObject(meshGroup);
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3()).length();
