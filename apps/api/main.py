@@ -78,12 +78,14 @@ async def _read_upload(upload: UploadFile, expected_suffix: str) -> bytes:
 
 
 def _payload(session: PreviewSession, values: dict[int, float], sex: str) -> dict:
+    from core.sl.skeletal_distortion import evaluate_linden_skeleton_parameters
+    from core.sl.joint_transforms import evaluate_linden_joint_world_transforms
+
     meshes = []
     for mesh_file, llm_mesh in session.llm_meshes.items():
-        # This is the native Viewer path: evaluate avatar_lad skeleton
-        # distortions, construct the Viewer joint palette (including the
-        # synthetic avatar-root slot), apply vertex Morphs, then packed-weight
-        # skinning. It is not the COLLADA inverse-bind path.
+        # Weighted LLM positions are already in avatar-root space after the
+        # Viewer joint palette is applied. Applying the header mesh offset a
+        # second time separates the head from the unweighted rigid parts.
         positions = deform_linden_llm_mesh_appearance(
             session.avatar_definition,
             session.skeleton,
@@ -101,27 +103,53 @@ def _payload(session: PreviewSession, values: dict[int, float], sex: str) -> dic
             mesh_file=mesh_file,
             sex=sex,
         )
-        meshes.append({
-            "mesh_file": mesh_file,
-            "positions": positions.tolist(),
-            "faces": llm_mesh.faces.tolist(),
-            "uvs": attributes.tex_coords.tolist(),
-            "normals": attributes.normals.tolist(),
-            "transform": {
-                "position": list(llm_mesh.position),
-                "rotation_degrees_xyz": list(llm_mesh.rotation_angles),
-                "scale": list(llm_mesh.scale),
-                "rotation_order": 0,
-            },
-            "vertex_count": int(len(positions)),
-            "face_count": int(len(llm_mesh.faces)),
-        })
+        transform = {
+            "position": [0.0, 0.0, 0.0] if llm_mesh.has_weights else list(llm_mesh.position),
+            "rotation_degrees_xyz": [0.0, 0.0, 0.0] if llm_mesh.has_weights else list(llm_mesh.rotation_angles),
+            "scale": [1.0, 1.0, 1.0] if llm_mesh.has_weights else list(llm_mesh.scale),
+            "rotation_order": 0,
+        }
+
+        def append_mesh(mesh_positions, instance_id, instance_transform):
+            meshes.append({
+                "mesh_file": mesh_file,
+                "instance_id": instance_id,
+                "positions": mesh_positions.tolist(),
+                "faces": llm_mesh.faces.tolist(),
+                "uvs": attributes.tex_coords.tolist(),
+                "normals": attributes.normals.tolist(),
+                "transform": instance_transform,
+                "vertex_count": int(len(mesh_positions)),
+                "face_count": int(len(llm_mesh.faces)),
+            })
+
+        # The Viewer creates two rigid eye-ball mesh instances, each parented
+        # to its own eye joint. The LLM file is shared, but the transforms are
+        # not: mEyeLeft and mEyeRight place the two copies on the skull.
+        if mesh_file == "avatar_eye.llm" and not llm_mesh.has_weights:
+            local = evaluate_linden_skeleton_parameters(
+                session.avatar_definition, session.skeleton, values, sex=sex,
+            )
+            world = evaluate_linden_joint_world_transforms(session.skeleton, local.joints)
+            for joint_name in ("mEyeLeft", "mEyeRight"):
+                joint = world.get(joint_name)
+                if joint is None:
+                    raise ValueError(f"Default eye mesh requires skeleton joint {joint_name!r}")
+                matrix = np.asarray(joint.world_matrix, dtype=np.float64)
+                eye_positions = positions @ matrix[:3, :3].T + matrix[:3, 3]
+                append_mesh(
+                    eye_positions,
+                    f"{mesh_file}:{joint_name}",
+                    {"position": [0.0, 0.0, 0.0], "rotation_degrees_xyz": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "rotation_order": 0},
+                )
+        else:
+            append_mesh(positions, mesh_file, transform)
+
     return {
         "meshes": meshes,
         "vertex_count": sum(item["vertex_count"] for item in meshes),
         "face_count": sum(item["face_count"] for item in meshes),
     }
-
 
 @app.get("/api/health")
 def health() -> dict:
