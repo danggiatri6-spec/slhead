@@ -16,9 +16,13 @@ let activeTextureUrl = null;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x171b22);
 const meshGroup = new THREE.Group();
+// Linden avatar meshes use a Z-up frame with +X as avatar-forward.
+// Rotate the complete native scene into Three.js Y-up while preserving +X front.
+meshGroup.rotation.x = -Math.PI / 2;
 scene.add(meshGroup);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 1000);
-camera.position.set(0, 0, 2.4);
+camera.up.set(0, 1, 0);
+camera.position.set(2.4, 0, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.querySelector("#viewer").appendChild(renderer.domElement);
@@ -92,7 +96,7 @@ function showPreview(data, fitCamera = false) {
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3()).length();
     meshGroup.position.sub(center);
-    camera.position.set(0, 0, Math.max(size * 1.65, 0.5));
+    camera.position.set(Math.max(size * 1.65, 0.5), 0, 0);
     orbit.target.set(0, 0, 0);
     orbit.update();
   }
