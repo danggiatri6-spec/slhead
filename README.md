@@ -32,13 +32,27 @@ tests/
 
 The desktop and cloud applications will call the same `core` package. Blender may be used manually as an optional development diagnostic, never as a user-facing runtime requirement.
 
-## Development
+## Run the MVP
 
-Python 3.11+:
+### Windows desktop build
+
+The Windows CI job builds a self-contained `SLHeadStudio` folder containing the Python API and compiled Three.js editor. Download the `SLHeadStudio-Windows-x64` workflow artifact, extract it, and run `SLHeadStudio.exe`. No Node.js or Python installation is required on the target PC. The first MVP still asks you to select the matching `avatar_lad.xml`, `avatar_skeleton.xml`, and base `.llm` files.
+
+### Run from source
+
+Python 3.11+ and Node.js 20+:
 
 ```bash
-python -m pip install -e ".[dev]"
-pytest
+python -m pip install -e ".[dev,api]"
+python -m uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+```
+
+In another terminal:
+
+```bash
+cd apps/web
+npm install
+npm run dev
 ```
 
 ## Blender engine migration research
