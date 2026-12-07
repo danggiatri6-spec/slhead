@@ -121,6 +121,21 @@ def test_official_bundled_avatar_assets_initialize_native_preview():
 
 
 
+def test_vendored_official_head_assets_exist_in_source_checkout():
+    """The actual Git checkout, not a CI download, contains a usable Linden Head."""
+    manifest = api.default_avatar_assets()
+    assert manifest["available"] is True, manifest.get("missing")
+    head = api.parse_llm(api._DEFAULT_AVATAR_DIR / "avatar_head.llm")
+    eyes = api.parse_llm(api._DEFAULT_AVATAR_DIR / "avatar_eye.llm")
+    lashes = api.parse_llm(api._DEFAULT_AVATAR_DIR / "avatar_eyelashes.llm")
+    lad = api.parse_linden_avatar_lad(api._DEFAULT_AVATAR_DIR / "avatar_lad.xml")
+    skeleton = api.parse_linden_skeleton(api._DEFAULT_AVATAR_DIR / "avatar_skeleton.xml")
+    assert len(head.positions) > 0 and len(head.faces) > 0
+    assert len(eyes.positions) > 0 and len(lashes.positions) > 0
+    assert lad.parameters
+    assert skeleton.bones
+
+
 def test_default_avatar_manifest_uses_vendored_assets_without_network(monkeypatch, tmp_path):
     """A source checkout must load its committed default head assets offline."""
     required = (
