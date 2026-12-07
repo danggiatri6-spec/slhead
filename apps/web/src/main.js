@@ -11,6 +11,7 @@ let sessionId = null;
 let parameterValues = {};
 let updateTimer = null;
 let requestVersion = 0;
+let activeTextureUrl = null;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x171b22);
@@ -65,10 +66,23 @@ function showPreview(data, fitCamera = false) {
     if (item.uvs?.length) {
       geometry.setAttribute("uv", new THREE.Float32BufferAttribute(item.uvs.flat(), 2));
     }
+    if (item.normals?.length) {
+      geometry.setAttribute("normal", new THREE.Float32BufferAttribute(item.normals.flat(), 3));
+    } else {
+      geometry.computeVertexNormals();
+    }
     geometry.setIndex(item.faces.flat());
-    geometry.computeVertexNormals();
     const object = new THREE.Mesh(geometry, material);
     object.name = item.mesh_file;
+    const transform = item.transform || {};
+    const position = transform.position || [0, 0, 0];
+    const rotation = transform.rotation_degrees_xyz || [0, 0, 0];
+    const scale = transform.scale || [1, 1, 1];
+    object.position.set(...position);
+    // The pinned Viewer reader explicitly forces LLM rotation order to XYZ
+    // before constructing mayaQ; values in the file are degrees.
+    object.rotation.set(...rotation.map(value => THREE.MathUtils.degToRad(value)), "XYZ");
+    object.scale.set(...scale);
     meshGroup.add(object);
   }
   if (fitCamera && meshGroup.children.length) {
@@ -187,4 +201,19 @@ document.querySelector("#load").addEventListener("click", async () => {
   } finally {
     document.querySelector("#load").disabled = false;
   }
+});
+
+const textureInput = document.querySelector("#texture");
+textureInput.addEventListener("change", () => {
+  const file = textureInput.files[0];
+  if (!file) return;
+  if (activeTextureUrl) URL.revokeObjectURL(activeTextureUrl);
+  activeTextureUrl = URL.createObjectURL(file);
+  new THREE.TextureLoader().load(activeTextureUrl, texture => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.flipY = true;
+    material.map?.dispose();
+    material.map = texture;
+    material.needsUpdate = true;
+  }, undefined, error => setStatus(`Texture load failed: ${error.message}`, true));
 });
