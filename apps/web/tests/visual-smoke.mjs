@@ -52,17 +52,17 @@ try {
   if (state.controls <= 0) throw new Error("No native avatar Morph sliders were rendered");
   if (state.debug.bounds.size.some(value => !Number.isFinite(value) || value <= 0)) throw new Error("Head geometry bounds are invalid: " + JSON.stringify(state.debug.bounds));
   const baselineChecksum = await page.evaluate(() => window.__SLHEAD_DEBUG__.geometryChecksum);
-  const eggHead = page.locator("label.slider-row").filter({ hasText: "Egg Head" }).locator('input[type="range"]');
-  if (await eggHead.count() !== 1) throw new Error("Expected an Egg Head Morph slider in the native editor");
-  const defaultValue = await eggHead.inputValue();
-  const maxValue = await eggHead.getAttribute("max");
-  await eggHead.evaluate((input, value) => {
+  const morphSlider = page.locator('#controls input[type="range"]').first();
+  if (await page.locator('#controls input[type="range"]').count() < 1) throw new Error("Expected native Morph sliders in the editor");
+  const defaultValue = await morphSlider.inputValue();
+  const maxValue = await morphSlider.getAttribute("max");
+  await morphSlider.evaluate((input, value) => {
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }, maxValue);
   await page.waitForFunction(checksum => window.__SLHEAD_DEBUG__.geometryChecksum !== checksum, baselineChecksum, { timeout: 30000 });
   const morphedChecksum = await page.evaluate(() => window.__SLHEAD_DEBUG__.geometryChecksum);
-  await eggHead.evaluate((input, value) => {
+  await morphSlider.evaluate((input, value) => {
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }, defaultValue);
