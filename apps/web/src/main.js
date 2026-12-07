@@ -257,6 +257,29 @@ async function loadBuiltInAvatar() {
 document.querySelector("#load-default").addEventListener("click", loadBuiltInAvatar);
 loadBuiltInAvatar();
 
+
+if (typeof window !== "undefined") {
+  // Read-only diagnostics for browser-level smoke tests and support reports.
+  Object.defineProperty(window, "__SLHEAD_DEBUG__", {
+    configurable: false,
+    value: Object.freeze({
+      get meshCount() { return meshGroup.children.length; },
+      get sessionReady() { return Boolean(sessionId); },
+      get vertexCount() {
+        return meshGroup.children.reduce((sum, mesh) => sum + (mesh.geometry.getAttribute("position")?.count || 0), 0);
+      },
+      get bounds() {
+        const bounds = new THREE.Box3().setFromObject(meshGroup);
+        return {
+          min: bounds.min.toArray(),
+          max: bounds.max.toArray(),
+          size: bounds.getSize(new THREE.Vector3()).toArray(),
+        };
+      },
+    }),
+  });
+}
+
 const textureInput = document.querySelector("#texture");
 textureInput.addEventListener("change", () => {
   const file = textureInput.files[0];
