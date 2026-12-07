@@ -61,6 +61,33 @@ def load_skeleton(xml_path, armature):
     bpy.ops.object.mode_set(mode="OBJECT")
     return [item[0] for item in elements]
 
+def normalize_vertex_weights(mesh, max_influences=4):
+    """Limit each vertex to four influences and normalize to a unit sum."""
+    groups = {group.index: group for group in mesh.vertex_groups}
+    if not groups:
+        raise RuntimeError("No vertex groups available on " + mesh.name)
+    fallback = groups.get(next(iter(groups)))
+    head_group = next((g for g in groups.values() if g.name == "mHead"), fallback)
+    for vertex in mesh.data.vertices:
+        influences = []
+        for membership in vertex.groups:
+            group = groups.get(membership.group)
+            if group and membership.weight > 1e-8:
+                influences.append((membership.weight, group))
+        influences.sort(key=lambda item: item[0], reverse=True)
+        kept = influences[:max_influences]
+        if not kept:
+            head_group.add([vertex.index], 1.0, "REPLACE")
+            continue
+        total = sum(weight for weight, _ in kept)
+        keep_indices = {group.index for _, group in kept}
+        for membership in list(vertex.groups):
+            group = groups.get(membership.group)
+            if group and group.index not in keep_indices:
+                group.remove([vertex.index])
+        for weight, group in kept:
+            group.add([vertex.index], weight / total, "REPLACE")
+
 def main():
     input_path, skeleton_path, output_path = args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -97,10 +124,9 @@ def main():
             bpy.ops.object.parent_set(type="ARMATURE_AUTO")
         except RuntimeError as exc:
             raise RuntimeError("Automatic weights failed for mesh " + mesh.name + ": " + str(exc))
-        groups = {group.name for group in mesh.vertex_groups}
-        missing = [name for name in names if name not in groups]
-        if not groups or all(not group.name for group in mesh.vertex_groups):
+        if not mesh.vertex_groups:
             raise RuntimeError("Automatic weights produced no vertex groups for " + mesh.name)
+        normalize_vertex_weights(mesh, max_influences=4)
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     for mesh in meshes:
