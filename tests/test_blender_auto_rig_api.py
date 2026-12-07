@@ -45,3 +45,29 @@ def test_auto_rig_rejects_unsupported_formats():
             raise AssertionError("unsupported format should be rejected")
 
     asyncio.run(run())
+
+
+
+def test_auto_rig_rejects_non_integer_vertex_weight_count(monkeypatch, tmp_path):
+    blender = tmp_path / "blender"
+    blender.write_text("fake executable")
+
+    def fake_run(command, **kwargs):
+        output = Path(command[-1])
+        dae = b'<COLLADA><controller><vertex_weights count="bad"><input semantic="JOINT" source="#joints" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1</vcount><v>0 0</v></vertex_weights></controller><node type="JOINT"/></COLLADA>'
+        output.write_bytes(dae + b" " * 600)
+        return type("Completed", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(api.subprocess, "run", fake_run)
+
+    async def run():
+        upload = UploadFile(filename="custom_head.obj", file=io.BytesIO(b"v 0 0 0"))
+        try:
+            await api.auto_rig_mesh(upload, str(blender))
+        except api.HTTPException as exc:
+            assert exc.status_code == 422
+            assert "count is not an integer" in exc.detail
+        else:
+            raise AssertionError("malformed vertex_weights count should be rejected")
+
+    asyncio.run(run())
