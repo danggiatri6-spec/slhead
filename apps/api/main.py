@@ -330,8 +330,26 @@ async def auto_rig_mesh(
             raise HTTPException(422, f"Export contains {len(joints)} joints; SL rigged mesh limit is 110")
         for weights in vertex_weights:
             counts = next((element for element in weights if local(element) == "vcount"), None)
-            if counts is None or not counts.text or any(int(value) < 1 for value in counts.text.split()):
+            values = next((element for element in weights if local(element) == "v"), None)
+            inputs = [element for element in weights if local(element) == "input"]
+            if counts is None or not counts.text or values is None or values.text is None or not inputs:
+                raise HTTPException(422, "Export contains incomplete COLLADA vertex skin data")
+            try:
+                per_vertex = [int(value) for value in counts.text.split()]
+                packed = [int(value) for value in values.text.split()]
+                offsets = [int(element.get("offset", "0")) for element in inputs]
+            except ValueError as exc:
+                raise HTTPException(422, "Export contains non-integer COLLADA skin indices") from exc
+            if any(value < 1 for value in per_vertex):
                 raise HTTPException(422, "Export contains vertices without skin weights")
+            declared = weights.get("count")
+            if declared is not None and int(declared) != len(per_vertex):
+                raise HTTPException(422, "COLLADA vertex_weights count does not match vcount")
+            stride = max(offsets) + 1
+            if len(packed) != sum(per_vertex) * stride:
+                raise HTTPException(422, "COLLADA vertex_weights index data length is inconsistent")
+            if any(index < 0 for index in packed):
+                raise HTTPException(422, "COLLADA skin data contains a negative index")
     return StreamingResponse(
         io.BytesIO(payload), media_type="model/vnd.collada+xml",
         headers={"Content-Disposition": 'attachment; filename="slhead_rigged.dae"'},
