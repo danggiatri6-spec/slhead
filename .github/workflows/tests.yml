@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install -e ".[dev,api]"
       - name: Download pinned Ruth2 v4 integration asset
         run: |
           curl --fail --location --silent --show-error \
@@ -95,3 +95,19 @@ jobs:
           SLHEAD_OFFICIAL_SKELETON: /tmp/avatar_skeleton.xml
           SLHEAD_BENTO_DAE: /tmp/bento_angel.dae
         run: python -m pytest
+
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: apps/web/package.json
+      - name: Install browser editor dependencies
+        working-directory: apps/web
+        run: npm install
+      - name: Build Three.js browser editor
+        working-directory: apps/web
+        run: npm run build
