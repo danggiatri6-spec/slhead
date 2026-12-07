@@ -51,8 +51,25 @@ try {
   if (!state.canvas || state.canvasSize.width < 200 || state.canvasSize.height < 200) throw new Error("Three.js viewport did not initialize: " + JSON.stringify(state));
   if (state.controls <= 0) throw new Error("No native avatar Morph sliders were rendered");
   if (state.debug.bounds.size.some(value => !Number.isFinite(value) || value <= 0)) throw new Error("Head geometry bounds are invalid: " + JSON.stringify(state.debug.bounds));
+  const baselineChecksum = await page.evaluate(() => window.__SLHEAD_DEBUG__.geometryChecksum);
+  const eggHead = page.locator("label.slider-row").filter({ hasText: "Egg Head" }).locator('input[type="range"]');
+  if (await eggHead.count() !== 1) throw new Error("Expected an Egg Head Morph slider in the native editor");
+  const defaultValue = await eggHead.inputValue();
+  const maxValue = await eggHead.getAttribute("max");
+  await eggHead.evaluate((input, value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, maxValue);
+  await page.waitForFunction(checksum => window.__SLHEAD_DEBUG__.geometryChecksum !== checksum, baselineChecksum, { timeout: 30000 });
+  const morphedChecksum = await page.evaluate(() => window.__SLHEAD_DEBUG__.geometryChecksum);
+  await eggHead.evaluate((input, value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, defaultValue);
+  await page.waitForFunction(checksum => Math.abs(window.__SLHEAD_DEBUG__.geometryChecksum - checksum) < 1e-8, baselineChecksum, { timeout: 30000 });
   if (pageErrors.length || consoleErrors.length || failedRequests.length || failedResponses.length) throw new Error("Browser errors: " + JSON.stringify({ pageErrors, consoleErrors, failedRequests, failedResponses }));
   await page.screenshot({ path: "slhead-visual-smoke.png", fullPage: true });
+  console.log(JSON.stringify({ morphUiChangedGeometry: morphedChecksum !== baselineChecksum }, null, 2));
   console.log(JSON.stringify({ ok: true, ...state }, null, 2));
 } finally {
   await browser.close();
