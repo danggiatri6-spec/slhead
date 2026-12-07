@@ -168,7 +168,7 @@ def test_bind_lod_faces_to_base_vertices_and_resolve_viewer_shared_uv_remaps():
 def test_lod_binding_rejects_faces_outside_base_vertex_arrays():
     base = parse_llm(make_base_llm())
     raw = bytearray(make_lod_llm())
-    raw[-6:] = struct.pack("<hhh", 0, 1, 3)
+    raw[-76:-70] = struct.pack("<hhh", 0, 1, 3)
     lod = parse_llm(bytes(raw), is_lod=True)
     from core.sl.llm import bind_linden_lod_mesh
 
