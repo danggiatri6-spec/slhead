@@ -36,11 +36,11 @@ The desktop and cloud applications will call the same `core` package. Blender ma
 
 ### Windows desktop build
 
-The Windows CI job downloads the pinned official Viewer avatar assets and builds a self-contained `SLHeadStudio` folder containing the Python API, compiled Three.js editor, and default avatar resources. Download the `SLHeadStudio-Windows-x64` workflow artifact, extract it, and run `SLHeadStudio.exe`. No Node.js or Python installation is required on the target PC. The desktop package now includes a pinned official Second Life Viewer default avatar set (`avatar_head.llm`, `avatar_eye.llm`, `avatar_eyelashes.llm`, `avatar_lad.xml`, and `avatar_skeleton.xml`). The editor loads this set automatically on startup; custom matching files remain available as an override. A preview skin texture is optional and is not bundled in this build.
+The repository vendors the pinned official Viewer avatar assets and the Windows CI job builds a self-contained `SLHeadStudio` folder containing the Python API, compiled Three.js editor, and default avatar resources. Download the `SLHeadStudio-Windows-x64` workflow artifact, extract it, and run `SLHeadStudio.exe`. No Node.js or Python installation is required on the target PC. The desktop package now includes a pinned official Second Life Viewer default avatar set (`avatar_head.llm`, `avatar_eye.llm`, `avatar_eyelashes.llm`, `avatar_lad.xml`, and `avatar_skeleton.xml`). The editor loads this set automatically on startup; custom matching files remain available as an override. A preview skin texture is optional and is not bundled in this build.
 
 ### Run from source
 
-Python 3.11+ and Node.js 20+. The first editor launch automatically downloads the same pinned official Viewer head, eye, eyelash, `avatar_lad.xml` and skeleton assets into `apps/desktop/assets/default-avatar` if they are not already present. Internet access is required only for this first bootstrap; subsequent launches use the local files.
+Python 3.11+ and Node.js 20+. The pinned official Viewer head, eye, eyelash, `avatar_lad.xml` and skeleton are committed under `apps/desktop/assets/default-avatar`, so source checkouts load the built-in Head offline. No first-run asset download is required.
 
 ```bash
 python -m pip install -e ".[dev,api]"
@@ -63,7 +63,7 @@ SLHead does not embed Blender or require Blender at runtime. We have audited Ble
 
 The public `jackmeeple/avastar` source repository declares GPL-3.0 for its Python add-on. Its `lib/LICENSE.txt` separately identifies the bundled Second Life Viewer artwork/data as CC BY-SA 3.0. Do not treat the entire repository as one license, and do not copy Avastar `.blend`, `.llm`, XML or artwork assets into this project without preserving the applicable attribution/share-alike terms. Our first independent port is a clean-room format reader for Linden `avatar_skeleton.xml`; Avastar's `data.py`, `shape.py`, `rig.py` and `mesh.py` remain research references, not runtime dependencies. See [AVASTAR_PORTING_AUDIT.md](docs/AVASTAR_PORTING_AUDIT.md).
 
-## Candidate source assets
+## Bundled default Linden avatar assets\n\nThe default Head, eyes, eyelashes, `avatar_lad.xml` and `avatar_skeleton.xml` are vendored from the Second Life Viewer repository at pinned commit `dafb28b207a4c0f96235a3789f289d5c843025a2`, under `indra/newview/character/`. The files are kept in `apps/desktop/assets/default-avatar` and are included in both source checkouts and desktop builds. See `apps/desktop/assets/default-avatar/ASSET_SOURCE.md` for provenance; retain upstream asset notices and applicable terms when redistributing.\n\n## Candidate source assets
 
 The Ruth2 v4 head DAE is used as an external integration-test asset from pinned upstream revision `aab3faf9ddb2d5c69cd5746f4bc4233c9d990270`:
 https://github.com/RuthAndRoth/Ruth2/tree/master/Mesh/Ruth2_v4
