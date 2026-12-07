@@ -1,0 +1,46 @@
+import asyncio
+import io
+from pathlib import Path
+
+from starlette.datastructures import UploadFile
+
+from apps.api import main as api
+
+
+def test_auto_rig_endpoint_uses_bundled_linden_skeleton_and_returns_dae(monkeypatch, tmp_path):
+    blender = tmp_path / "blender"
+    blender.write_text("fake executable")
+
+    def fake_run(command, **kwargs):
+        assert command[1:4] == ["-b", "--python", str(api._BUNDLE_ROOT / "core" / "blender" / "auto_rig.py")]
+        source, skeleton, output = map(Path, command[-3:])
+        assert source.suffix == ".obj"
+        assert skeleton == api._DEFAULT_AVATAR_DIR / "avatar_skeleton.xml"
+        output.write_bytes(b"<?xml version='1.0'?>" + b" " * 600)
+        return type("Completed", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(api.subprocess, "run", fake_run)
+
+    async def run():
+        upload = UploadFile(filename="custom_head.obj", file=io.BytesIO(b"v 0 0 0"))
+        response = await api.auto_rig_mesh(upload, str(blender))
+        assert response.media_type == "model/vnd.collada+xml"
+        assert response.headers["content-disposition"].endswith('filename="slhead_rigged.dae"')
+        return b"".join([chunk async for chunk in response.body_iterator])
+
+    payload = asyncio.run(run())
+    assert payload.startswith(b"<?xml")
+    assert len(payload) > 512
+
+
+def test_auto_rig_rejects_unsupported_formats():
+    async def run():
+        upload = UploadFile(filename="head.xyz", file=io.BytesIO(b"mesh"))
+        try:
+            await api.auto_rig_mesh(upload, "blender")
+        except api.HTTPException as exc:
+            assert exc.status_code == 415
+        else:
+            raise AssertionError("unsupported format should be rejected")
+
+    asyncio.run(run())
