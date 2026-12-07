@@ -350,7 +350,7 @@ def test_official_viewer_head_lods_bind_to_shared_base_mesh():
 def test_official_viewer_auxiliary_lods_bind_to_their_base_mesh(
     base_env, lod_envs, expected_levels,
 ):
-    """Official body, hair and eye LODs reuse their own base mesh vertex arrays."""
+    """Official body, hair and skirt LODs reuse their own base mesh vertex arrays."""
     from core.sl.llm import bind_linden_lod_mesh
 
     base_path = os.environ.get(base_env)
