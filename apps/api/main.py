@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 import io
 import os
 import subprocess
+import shutil
 import sys
 import tempfile
 from uuid import uuid4
@@ -277,11 +278,22 @@ async def auto_rig_mesh(
         raise HTTPException(400, "Uploaded mesh is empty")
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Upload exceeds 64 MiB limit")
-    if not blender_executable.strip():
-        raise HTTPException(400, "Select the Blender executable to run headless auto-rigging")
-    blender = Path(blender_executable.strip()).expanduser()
-    if not blender.is_file():
-        raise HTTPException(400, "Blender executable path does not exist")
+    blender_value = blender_executable.strip()
+    if blender_value:
+        blender = Path(blender_value).expanduser()
+    else:
+        discovered = shutil.which("blender")
+        candidates = [Path(discovered)] if discovered else []
+        candidates.extend([
+            Path("C:/Program Files/Blender Foundation/Blender 4.5/blender.exe"),
+            Path("C:/Program Files/Blender Foundation/Blender 4.4/blender.exe"),
+            Path("C:/Program Files/Blender Foundation/Blender 4.3/blender.exe"),
+            Path("/Applications/Blender.app/Contents/MacOS/Blender"),
+            Path("/usr/bin/blender"),
+        ])
+        blender = next((item for item in candidates if item.is_file()), Path("blender"))
+    if not blender.is_file() and not shutil.which(str(blender)):
+        raise HTTPException(400, "Blender not found. Install Blender or enter the full path to blender.exe")
     worker = _BUNDLE_ROOT / "core" / "blender" / "auto_rig.py"
     skeleton = _DEFAULT_AVATAR_DIR / "avatar_skeleton.xml"
     if not worker.is_file() or not skeleton.is_file():
