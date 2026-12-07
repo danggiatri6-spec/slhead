@@ -165,3 +165,66 @@ def test_default_avatar_manifest_uses_vendored_assets_without_network(monkeypatc
     ]
     assert manifest["avatar_lad"] == "avatar_lad.xml"
     assert manifest["skeleton"] == "avatar_skeleton.xml"
+
+
+def test_vendored_default_head_morph_controls_change_real_vertex_positions():
+    """The committed default avatar must expose at least one working face Morph."""
+    import asyncio
+    import io
+
+    from starlette.datastructures import UploadFile
+
+    root = api._DEFAULT_AVATAR_DIR
+
+    async def load_upload(name):
+        return UploadFile(filename=name, file=io.BytesIO((root / name).read_bytes()))
+
+    async def create_default_session():
+        meshes = [
+            await load_upload("avatar_head.llm"),
+            await load_upload("avatar_eye.llm"),
+            await load_upload("avatar_eyelashes.llm"),
+        ]
+        lad = await load_upload("avatar_lad.xml")
+        skeleton = await load_upload("avatar_skeleton.xml")
+        return await api.create_session(meshes, lad, skeleton)
+
+    result = asyncio.run(create_default_session())
+    session_id = result["session_id"]
+    try:
+        assert result["preview"]["vertex_count"] > 0
+        assert result["parameters"], "Bundled avatar must expose editable Morph controls"
+        original = {
+            item["mesh_file"]: np.asarray(item["positions"], dtype=float)
+            for item in result["preview"]["meshes"]
+        }
+
+        changed_parameter = None
+        for parameter in result["parameters"]:
+            candidate_value = (
+                parameter["maximum"]
+                if abs(parameter["maximum"] - parameter["default"]) > 1e-8
+                else parameter["minimum"]
+            )
+            if abs(candidate_value - parameter["default"]) <= 1e-8:
+                continue
+            updated = api.update_morphs(
+                session_id,
+                api.MorphUpdate(values={parameter["id"]: candidate_value}),
+            )
+            updated_positions = {
+                item["mesh_file"]: np.asarray(item["positions"], dtype=float)
+                for item in updated["meshes"]
+            }
+            target = parameter["mesh_file"]
+            if target in original and not np.allclose(
+                original[target], updated_positions[target], rtol=1e-7, atol=1e-9,
+            ):
+                changed_parameter = parameter
+                break
+
+        assert changed_parameter is not None, (
+            "No built-in Linden Morph slider changed the actual preview vertices"
+        )
+    finally:
+        api.delete_session(session_id)
