@@ -362,3 +362,72 @@ def parse_llm(source: LlmSource, *, is_lod: bool = False) -> LlmMesh:
         vertex_remaps=tuple(remaps),
         trailing_bytes=trailing,
     )
+
+
+
+@dataclass(frozen=True)
+class LlmLodBinding:
+    """A Viewer-style LOD topology view over one base LLM mesh.
+
+    LOD faces index the base mesh's shared vertex arrays directly. The base
+    mesh's remap table is retained separately for UV lookup of shared vertices;
+    it is not a general vertex reorder or a remap to apply to triangle indices.
+    """
+
+    base_mesh: LlmMesh
+    lod_mesh: LlmMesh
+
+    def __post_init__(self) -> None:
+        if self.base_mesh.is_lod or self.base_mesh.positions is None:
+            raise LlmFormatError("LOD binding requires a base mesh with vertex data")
+        if not self.lod_mesh.is_lod:
+            raise LlmFormatError("LOD binding requires an LOD face-only mesh")
+        vertex_count = len(self.base_mesh.positions)
+        if self.lod_mesh.faces.size and int(self.lod_mesh.faces.max()) >= vertex_count:
+            raise LlmFormatError(
+                f"LOD face references vertex {int(self.lod_mesh.faces.max())} "
+                f"outside base mesh vertex count {vertex_count}"
+            )
+        seen: set[int] = set()
+        for source_index, destination_index in self.base_mesh.vertex_remaps:
+            if source_index >= vertex_count or destination_index >= vertex_count:
+                raise LlmFormatError(
+                    f"Shared-vertex remap ({source_index}, {destination_index}) "
+                    f"is outside base mesh vertex count {vertex_count}"
+                )
+            if source_index in seen:
+                raise LlmFormatError(
+                    f"Base mesh repeats shared-vertex remap source {source_index}"
+                )
+            seen.add(source_index)
+
+    @property
+    def faces(self) -> np.ndarray:
+        """LOD triangles in the base mesh's vertex-index space."""
+        return self.lod_mesh.faces.copy()
+
+    @property
+    def shared_vertex_uv_indices(self) -> dict[int, int]:
+        """Viewer getSharedVert mapping: remap source -> base UV destination."""
+        return dict(self.base_mesh.vertex_remaps)
+
+    def uv_index_for_vertex(self, vertex_index: int) -> int:
+        """Resolve the UV lookup index used by the Viewer for a vertex."""
+        if isinstance(vertex_index, bool) or not isinstance(vertex_index, (int, np.integer)):
+            raise TypeError("vertex_index must be an integer")
+        if vertex_index < 0 or vertex_index >= len(self.base_mesh.tex_coords):
+            raise LlmFormatError(
+                f"Vertex {vertex_index} is outside base mesh UV array"
+            )
+        return self.shared_vertex_uv_indices.get(int(vertex_index), int(vertex_index))
+
+
+def bind_linden_lod_mesh(base_mesh: LlmMesh, lod_mesh: LlmMesh) -> LlmLodBinding:
+    """Bind an official LOD face set to its base mesh without duplicating vertices.
+
+    This mirrors LLPolyMeshSharedData::setupLOD/loadMesh: the LOD reuses the
+    base mesh's coordinates, normals, binormals, UVs and weights; its faces
+    remain indices into those shared arrays. The base mesh's vertex remap table
+    is used only for shared-vertex UV lookup (getSharedVert/getUVs).
+    """
+    return LlmLodBinding(base_mesh=base_mesh, lod_mesh=lod_mesh)
