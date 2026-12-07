@@ -6,6 +6,8 @@ from pathlib import Path, PurePosixPath
 import sys
 from uuid import uuid4
 
+import numpy as np
+
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
