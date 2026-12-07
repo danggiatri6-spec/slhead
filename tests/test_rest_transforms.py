@@ -61,3 +61,12 @@ def test_xml_pivot_is_not_used_as_joint_translation():
     </linden_skeleton>""")
     transforms = build_rest_transforms(skeleton)
     assert tuple(row[3] for row in transforms.bone_world["mHead"][:3]) == pytest.approx((1, 2, 3))
+
+
+def test_viewer_skin_offset_pivot_is_preserved_separately_from_joint_position():
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="1" num_collision_volumes="0">
+      <bone name="mHead" pos="1 2 3" pivot="9 8 7"/>
+    </linden_skeleton>""")
+    transforms = build_rest_transforms(skeleton)
+    assert transforms.bone_skin_offsets["mHead"] == pytest.approx((9, 8, 7))
+    assert tuple(row[3] for row in transforms.bone_world["mHead"][:3]) == pytest.approx((1, 2, 3))
