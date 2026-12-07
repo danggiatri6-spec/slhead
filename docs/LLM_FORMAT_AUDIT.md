@@ -17,7 +17,7 @@ All numeric fields are read as little-endian. The 24-byte signature accepts NUL 
 - Optional skin-joint name table.
 - Sparse Morph records: name, vertex index, coordinate delta, normal delta, binormal delta, UV delta.
 - `End Morphs` sentinel and optional vertex remap table.
-- Viewer LOD face-only layout. LOD files end after the face list; they do not contain base-mesh joint names, Morph sentinel, or remap table.
+- Viewer LOD face-only layout plus the official 70-byte empty compatibility trailer (zero joint count, `End Morphs`, zero remap count). Viewer ignores this trailer for LODs; the reader validates it when present.
 - Bounds checks, finite-number checks, truncation checks, duplicate Morph index rejection, invalid face and remap checks.
 - Conversion of base geometry and coordinate Morph deltas into the canonical `MeshAsset`; source-space normals, binormals, detail UVs, packed weights, joint names and full Morph records are retained in metadata.
 
