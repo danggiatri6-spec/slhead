@@ -30,7 +30,7 @@ The test fetches the asset during CI; the binary asset is not copied into this r
 ## Deliberate limitations
 
 - Packed LLM weights use a 1-based expanded joint-pair slot in the integer part and a fractional interpolation between the primary joint and its following child. The reader now decodes these into canonical `SkinWeights` when the caller supplies the explicit mesh-specific expanded joint-pair table. The official head integration test validates its `mNeck -> mHead` chain and normalized influences. `build_linden_expanded_joint_pairs` now constructs the depth-first, branch-expanded table from `avatar_skeleton.xml` and the mesh's declared skin-joint subset. The official head integration test exercises this path using the pinned Viewer skeleton.
-- `bind_linden_lod_mesh(base, lod)` binds the LOD face list to the base mesh without duplicating geometry. This follows `LLPolyMeshSharedData::setupLOD` and `LLPolyMesh` construction: coordinates, normals, binormals, UVs and weights are shared from the base mesh, while LOD faces remain in base-vertex index space. The base mesh's remap table is a separate source-to-destination lookup used by Viewer `getSharedVert()` when resolving UVs; it must not be applied as a blanket face-index reorder. CI downloads and checks all four official `avatar_head_1.llm` through `avatar_head_4.llm` files.
+- `bind_linden_lod_mesh(base, lod)` binds the LOD face list to the base mesh without duplicating geometry. This follows `LLPolyMeshSharedData::setupLOD` and `LLPolyMesh` construction: coordinates, normals, binormals, UVs and weights are shared from the base mesh, while LOD faces remain in base-vertex index space. The base mesh's remap table is a separate source-to-destination lookup used by Viewer `getSharedVert()` when resolving UVs; it must not be applied as a blanket face-index reorder. CI checks all four official head LODs, all four hair/upper/lower/skirt LODs, and the official eye LOD against their corresponding base meshes.
 - Source transform metadata is preserved without applying an unverified coordinate-system conversion.
 - Morph coordinate deltas are exposed as dense canonical deltas for the current mesh model. Normal, binormal and UV deltas remain available in the original sparse Morph records and are not yet evaluated by the preview pipeline.
 - This is a reader for Linden's built-in avatar mesh format, not an importer for user-uploaded COLLADA rigged attachments.
@@ -38,7 +38,7 @@ The test fetches the asset during CI; the binary asset is not copied into this r
 ## Next engineering steps
 
 1. Verify packed weight semantics and expanded joint-name construction from the current Viewer source.
-2. Resolve LOD shared-vertex and remap behavior against official head LOD files.
+2. Extend official LOD coverage from head to body, hair, skirt and eye meshes (now included in CI).
 3. Add normal/binormal/UV Morph evaluation to the mesh evaluation model.
 4. Connect `avatar_lad.xml` parameter IDs and driver curves to these real Morph records.
 5. Validate the resulting deformed head and exported DAE in Second Life.
