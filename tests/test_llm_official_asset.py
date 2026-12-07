@@ -319,3 +319,64 @@ def test_official_viewer_head_lods_bind_to_shared_base_mesh():
         loaded += 1
 
     assert loaded == 4, "All four official head LOD levels must be tested"
+
+
+@pytest.mark.parametrize("base_env,lod_envs,expected_levels", [
+    ("SLHEAD_OFFICIAL_HAIR_LLM", [
+        "SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_1",
+        "SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_2",
+        "SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_3",
+        "SLHEAD_OFFICIAL_AVATAR_HAIR_LOD_4",
+    ], 4),
+    ("SLHEAD_OFFICIAL_UPPER_BODY_LLM", [
+        "SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_1",
+        "SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_2",
+        "SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_3",
+        "SLHEAD_OFFICIAL_AVATAR_UPPER_BODY_LOD_4",
+    ], 4),
+    ("SLHEAD_OFFICIAL_LOWER_BODY_LLM", [
+        "SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_1",
+        "SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_2",
+        "SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_3",
+        "SLHEAD_OFFICIAL_AVATAR_LOWER_BODY_LOD_4",
+    ], 4),
+    ("SLHEAD_OFFICIAL_SKIRT_LLM", [
+        "SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_1",
+        "SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_2",
+        "SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_3",
+        "SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_4",
+    ], 4),
+    ("SLHEAD_OFFICIAL_EYE_LLM", [
+        "SLHEAD_OFFICIAL_AVATAR_EYE_LOD_1",
+    ], 1),
+])
+def test_official_viewer_auxiliary_lods_bind_to_their_base_mesh(
+    base_env, lod_envs, expected_levels,
+):
+    """Official body, hair and eye LODs reuse their own base mesh vertex arrays."""
+    from core.sl.llm import bind_linden_lod_mesh
+
+    base_path = os.environ.get(base_env)
+    if not base_path:
+        pytest.skip(f"Official base mesh {base_env} is not configured")
+    base = parse_llm(base_path)
+    assert base.positions is not None and base.tex_coords is not None
+
+    loaded = 0
+    for env_name in lod_envs:
+        path = os.environ.get(env_name)
+        if not path:
+            continue
+        lod = parse_llm(path, is_lod=True)
+        binding = bind_linden_lod_mesh(base, lod)
+        assert binding.faces.ndim == 2 and binding.faces.shape[1] == 3
+        assert len(binding.faces) > 0
+        assert int(binding.faces.max()) < len(base.positions)
+        for vertex_index in np.unique(binding.faces):
+            uv_index = binding.uv_index_for_vertex(int(vertex_index))
+            assert 0 <= uv_index < len(base.tex_coords)
+        loaded += 1
+
+    assert loaded == expected_levels, (
+        f"{base_env}: expected {expected_levels} official LOD files, found {loaded}"
+    )
