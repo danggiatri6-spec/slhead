@@ -7,7 +7,53 @@ on:
   pull_request:
     branches:
       - main
+permissions:
+  contents: write
 jobs:
+  vendor-default-avatar:
+    if: github.event_name == 'push' && github.ref_name == 'feat/collada-uv-corner-preservation'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Vendor pinned official Linden default head assets into the repository
+        run: |
+          set -euo pipefail
+          base=https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character
+          dir=apps/desktop/assets/default-avatar
+          mkdir -p "$dir"
+          for name in avatar_head.llm avatar_eye.llm avatar_eyelashes.llm avatar_lad.xml avatar_skeleton.xml; do
+            curl --fail --location --silent --show-error "$base/$name" --output "$dir/$name"
+          done
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          root = Path('apps/desktop/assets/default-avatar')
+          for name in ('avatar_head.llm', 'avatar_eye.llm', 'avatar_eyelashes.llm'):
+              data = (root / name).read_bytes()
+              assert data.startswith(b'Linden Binary Mesh 1.0'), f'invalid LLM: {name}'
+              assert len(data) > 1024, f'LLM unexpectedly small: {name}'
+          for name in ('avatar_lad.xml', 'avatar_skeleton.xml'):
+              ET.parse(root / name)
+          (root / 'ASSET_SOURCE.md').write_text(
+              '# Default Linden avatar assets\\n\\n'
+              'These files are fetched from the Second Life Viewer repository at commit '
+              '`dafb28b207a4c0f96235a3789f289d5c843025a2`, path '
+              '`indra/newview/character/`. They are retained here so source checkouts '
+              'and desktop builds both ship the same default head asset set. '
+              'See the upstream Viewer repository for applicable asset notices and terms.\\n',
+              encoding='utf-8')
+          PY
+          git add "$dir"
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Vendor pinned official Linden default head assets'
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo 'Pinned default avatar assets are already current.'
+          fi
   python-tests:
     runs-on: ubuntu-latest
     steps:
