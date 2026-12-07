@@ -263,6 +263,102 @@ def update_morphs(session_id: str, update: MorphUpdate) -> dict:
         raise HTTPException(422, f"Native Morph/skin evaluation failed: {exc}") from exc
 
 
+def _validate_collada_skin(dae_root: ET.Element) -> None:
+    """Reject structurally incomplete or out-of-range COLLADA skin data."""
+    local = lambda element: element.tag.rsplit("}", 1)[-1]
+    elements = list(dae_root.iter())
+    controllers = [e for e in elements if local(e) == "controller"]
+    joints = [e for e in elements if local(e) == "node" and e.get("type") == "JOINT"]
+    vertex_weights = [e for e in elements if local(e) == "vertex_weights"]
+    if not controllers or not joints or not vertex_weights:
+        raise HTTPException(422, "Export is not a rigged COLLADA file: controller, JOINT nodes or vertex_weights are missing")
+    if len(joints) > 110:
+        raise HTTPException(422, f"Export contains {len(joints)} joints; SL rigged mesh limit is 110")
+
+    by_id = {e.get("id"): e for e in elements if e.get("id")}
+    for weights in vertex_weights:
+        counts = next((e for e in weights if local(e) == "vcount"), None)
+        packed_element = next((e for e in weights if local(e) == "v"), None)
+        inputs = [e for e in weights if local(e) == "input"]
+        if counts is None or not counts.text or packed_element is None or packed_element.text is None or not inputs:
+            raise HTTPException(422, "Export contains incomplete COLLADA vertex skin data")
+        try:
+            per_vertex = [int(value) for value in counts.text.split()]
+            packed = [int(value) for value in packed_element.text.split()]
+            offsets = [int(e.get("offset", "0")) for e in inputs]
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(422, "Export contains non-integer COLLADA skin indices") from exc
+        if any(value < 1 for value in per_vertex):
+            raise HTTPException(422, "Export contains vertices without skin weights")
+        declared = weights.get("count")
+        if declared is not None:
+            try:
+                declared_count = int(declared)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(422, "COLLADA vertex_weights count is not an integer") from exc
+            if declared_count != len(per_vertex):
+                raise HTTPException(422, "COLLADA vertex_weights count does not match vcount")
+        if any(offset < 0 for offset in offsets) or len(set(offsets)) != len(offsets):
+            raise HTTPException(422, "COLLADA skin inputs contain invalid offsets")
+        stride = max(offsets) + 1
+        if len(packed) != sum(per_vertex) * stride:
+            raise HTTPException(422, "COLLADA vertex_weights index data length is inconsistent")
+        if any(index < 0 for index in packed):
+            raise HTTPException(422, "COLLADA skin data contains a negative index")
+
+        semantic_inputs = {e.get("semantic"): e for e in inputs}
+        if "JOINT" not in semantic_inputs or "WEIGHT" not in semantic_inputs:
+            raise HTTPException(422, "COLLADA vertex_weights must reference JOINT and WEIGHT sources")
+        source_limits = {}
+        for semantic in ("JOINT", "WEIGHT"):
+            source_ref = semantic_inputs[semantic].get("source", "").lstrip("#")
+            source = by_id.get(source_ref)
+            if source is None or local(source) != "source":
+                raise HTTPException(422, f"COLLADA {semantic} input references a missing source")
+            array = next((e for e in source if local(e) in ("Name_array", "IDREF_array", "float_array")), None)
+            if array is None or not array.text:
+                raise HTTPException(422, f"COLLADA {semantic} source has no data array")
+            values = array.text.split()
+            try:
+                declared_array_count = int(array.get("count", str(len(values))))
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(422, f"COLLADA {semantic} array count is invalid") from exc
+            if declared_array_count != len(values):
+                raise HTTPException(422, f"COLLADA {semantic} array count does not match its data")
+            accessor = next((e for e in source.iter() if local(e) == "accessor"), None)
+            try:
+                accessor_count = int(accessor.get("count")) if accessor is not None else len(values)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(422, f"COLLADA {semantic} accessor count is invalid") from exc
+            if accessor_count < 1:
+                raise HTTPException(422, f"COLLADA {semantic} accessor is empty")
+            source_limits[semantic] = accessor_count
+            if semantic == "WEIGHT":
+                try:
+                    numeric = [float(value) for value in values]
+                except ValueError as exc:
+                    raise HTTPException(422, "COLLADA weight array contains non-numeric values") from exc
+                import math
+                if any(not math.isfinite(value) or value < 0 for value in numeric):
+                    raise HTTPException(422, "COLLADA weight array contains invalid weights")
+
+        joint_offset = int(semantic_inputs["JOINT"].get("offset", "0"))
+        weight_offset = int(semantic_inputs["WEIGHT"].get("offset", "0"))
+        cursor = 0
+        for influence_count in per_vertex:
+            total_weight = 0.0
+            for _ in range(influence_count):
+                record = packed[cursor:cursor + stride]
+                cursor += stride
+                if record[joint_offset] >= source_limits["JOINT"] or record[weight_offset] >= source_limits["WEIGHT"]:
+                    raise HTTPException(422, "COLLADA skin index exceeds its referenced source array")
+                weight_source = by_id[semantic_inputs["WEIGHT"].get("source", "").lstrip("#")]
+                float_array = next(e for e in weight_source if local(e) == "float_array")
+                total_weight += float(float_array.text.split()[record[weight_offset]])
+            if total_weight <= 1e-8:
+                raise HTTPException(422, "COLLADA vertex has zero total skin weight")
+
+
 @app.post("/api/rigging/auto")
 async def auto_rig_mesh(
     mesh: UploadFile = File(...),
@@ -319,44 +415,7 @@ async def auto_rig_mesh(
             dae_root = ET.fromstring(payload)
         except ET.ParseError as exc:
             raise HTTPException(422, f"Blender produced malformed COLLADA: {exc}") from exc
-        local = lambda element: element.tag.rsplit("}", 1)[-1]
-        controllers = [element for element in dae_root.iter() if local(element) == "controller"]
-        joints = [element for element in dae_root.iter()
-                  if local(element) == "node" and element.get("type") == "JOINT"]
-        vertex_weights = [element for element in dae_root.iter() if local(element) == "vertex_weights"]
-        if not controllers or not joints or not vertex_weights:
-            raise HTTPException(422, "Export is not a rigged COLLADA file: controller, JOINT nodes or vertex_weights are missing")
-        if len(joints) > 110:
-            raise HTTPException(422, f"Export contains {len(joints)} joints; SL rigged mesh limit is 110")
-        for weights in vertex_weights:
-            counts = next((element for element in weights if local(element) == "vcount"), None)
-            values = next((element for element in weights if local(element) == "v"), None)
-            inputs = [element for element in weights if local(element) == "input"]
-            if counts is None or not counts.text or values is None or values.text is None or not inputs:
-                raise HTTPException(422, "Export contains incomplete COLLADA vertex skin data")
-            try:
-                per_vertex = [int(value) for value in counts.text.split()]
-                packed = [int(value) for value in values.text.split()]
-                offsets = [int(element.get("offset", "0")) for element in inputs]
-            except ValueError as exc:
-                raise HTTPException(422, "Export contains non-integer COLLADA skin indices") from exc
-            if any(value < 1 for value in per_vertex):
-                raise HTTPException(422, "Export contains vertices without skin weights")
-            declared = weights.get("count")
-            if declared is not None:
-                try:
-                    declared_count = int(declared)
-                except (TypeError, ValueError) as exc:
-                    raise HTTPException(422, "COLLADA vertex_weights count is not an integer") from exc
-                if declared_count != len(per_vertex):
-                    raise HTTPException(422, "COLLADA vertex_weights count does not match vcount")
-            if any(offset < 0 for offset in offsets):
-                raise HTTPException(422, "COLLADA skin input contains a negative offset")
-            stride = max(offsets) + 1
-            if len(packed) != sum(per_vertex) * stride:
-                raise HTTPException(422, "COLLADA vertex_weights index data length is inconsistent")
-            if any(index < 0 for index in packed):
-                raise HTTPException(422, "COLLADA skin data contains a negative index")
+        _validate_collada_skin(dae_root)
     return StreamingResponse(
         io.BytesIO(payload), media_type="model/vnd.collada+xml",
         headers={"Content-Disposition": 'attachment; filename="slhead_rigged.dae"'},
