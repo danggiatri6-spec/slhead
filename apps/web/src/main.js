@@ -263,6 +263,51 @@ async function loadBuiltInAvatar() {
   }
 }
 
+
+document.querySelector("#auto-rig").addEventListener("click", async () => {
+  const mesh = document.querySelector("#rig-mesh").files[0];
+  const blenderPath = document.querySelector("#blender-path").value.trim();
+  const rigStatus = document.querySelector("#rigging-status");
+  const button = document.querySelector("#auto-rig");
+  if (!mesh) {
+    rigStatus.textContent = "Choose a mesh file first.";
+    return;
+  }
+  const body = new FormData();
+  body.append("mesh", mesh);
+  body.append("blender_executable", blenderPath);
+  button.disabled = true;
+  rigStatus.textContent = "Running Blender in background: importing mesh, building Linden skeleton and calculating automatic weights…";
+  try {
+    const response = await fetch(`${api}/api/rigging/auto`, { method: "POST", body });
+    if (!response.ok) {
+      let detail = `Auto-rig failed (HTTP ${response.status})`;
+      try {
+        const result = await response.json();
+        detail = result.detail || detail;
+      } catch {}
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    if (blob.size < 512) throw new Error("The exported DAE is unexpectedly small.");
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "slhead_rigged.dae";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    rigStatus.textContent = `Rigged DAE exported (${(blob.size / 1024).toFixed(1)} KiB). Verify deformation and SL upload before use.`;
+    setStatus("Automatic Linden rigging complete · DAE downloaded");
+  } catch (error) {
+    rigStatus.textContent = error.message;
+    setStatus(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 document.querySelector("#load-default").addEventListener("click", loadBuiltInAvatar);
 loadBuiltInAvatar();
 
