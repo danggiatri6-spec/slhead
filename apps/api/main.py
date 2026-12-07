@@ -276,6 +276,65 @@ def _validate_collada_skin(dae_root: ET.Element) -> None:
         raise HTTPException(422, f"Export contains {len(joints)} joints; SL rigged mesh limit is 110")
 
     by_id = {e.get("id"): e for e in elements if e.get("id")}
+
+    # A structurally valid skin controller needs a JOINT palette and one
+    # inverse-bind matrix per palette entry. Merely having a vertex_weights
+    # block is insufficient: viewers use these matrices to move vertices from
+    # mesh bind space into each joint's bind space.
+    for controller in controllers:
+        skin = next((e for e in controller if local(e) == "skin"), None)
+        if skin is None:
+            raise HTTPException(422, "COLLADA controller is missing its skin element")
+        joint_block = next((e for e in skin if local(e) == "joints"), None)
+        if joint_block is None:
+            raise HTTPException(422, "COLLADA skin is missing its joints palette")
+        joint_inputs = {e.get("semantic"): e for e in joint_block if local(e) == "input"}
+        if "JOINT" not in joint_inputs or "INV_BIND_MATRIX" not in joint_inputs:
+            raise HTTPException(422, "COLLADA joints must reference JOINT and INV_BIND_MATRIX sources")
+
+        def source_array(input_element, allowed):
+            source_id = input_element.get("source", "").lstrip("#")
+            source = by_id.get(source_id)
+            if source is None or local(source) != "source":
+                raise HTTPException(422, "COLLADA joints input references a missing source")
+            array = next((e for e in source if local(e) in allowed), None)
+            if array is None or not array.text:
+                raise HTTPException(422, "COLLADA joints source has no data array")
+            values = array.text.split()
+            accessor = next((e for e in source.iter() if local(e) == "accessor"), None)
+            if accessor is None:
+                raise HTTPException(422, "COLLADA joints source has no accessor")
+            try:
+                count = int(accessor.get("count", "0"))
+                stride = int(accessor.get("stride", "1"))
+                array_count = int(array.get("count", str(len(values))))
+            except ValueError as exc:
+                raise HTTPException(422, "COLLADA joints source accessor is invalid") from exc
+            if count < 1 or stride < 1 or array_count != len(values) or count * stride > len(values):
+                raise HTTPException(422, "COLLADA joints source array/accessor counts are inconsistent")
+            return values, count, stride
+
+        names, palette_count, name_stride = source_array(joint_inputs["JOINT"], {"Name_array", "IDREF_array"})
+        if name_stride != 1 or len(set(names[:palette_count])) != palette_count:
+            raise HTTPException(422, "COLLADA joint palette contains invalid or duplicate names")
+        inverse_values, inverse_count, inverse_stride = source_array(
+            joint_inputs["INV_BIND_MATRIX"], {"float_array"})
+        if inverse_stride != 16 or inverse_count != palette_count or len(inverse_values) < palette_count * 16:
+            raise HTTPException(422, "COLLADA inverse-bind matrix count does not match its joint palette")
+        try:
+            matrices = [float(value) for value in inverse_values[:palette_count * 16]]
+        except ValueError as exc:
+            raise HTTPException(422, "COLLADA inverse-bind matrices contain non-numeric values") from exc
+        import math
+        if any(not math.isfinite(value) for value in matrices):
+            raise HTTPException(422, "COLLADA inverse-bind matrices contain NaN or infinity")
+        scene_joint_names = {node.get("sid") or node.get("name") or node.get("id")
+                             for node in joints}
+        missing_names = set(names[:palette_count]) - scene_joint_names
+        if missing_names:
+            raise HTTPException(422, "COLLADA joint palette references missing JOINT nodes: "
+                                + ", ".join(sorted(missing_names)))
+
     for weights in vertex_weights:
         counts = next((e for e in weights if local(e) == "vcount"), None)
         packed_element = next((e for e in weights if local(e) == "v"), None)
