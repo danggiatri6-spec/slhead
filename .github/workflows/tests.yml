@@ -46,7 +46,6 @@ jobs:
               curl --fail --location --silent --show-error "$base/${mesh}_${level}.llm" --output "/tmp/${mesh}_${level}.llm"
             done
           done
-          curl --fail --location --silent --show-error "$base/avatar_eye_1.llm" --output /tmp/avatar_eye_1.llm
       - name: Download pinned official avatar skeleton
         run: |
           curl --fail --location --silent --show-error \
@@ -92,7 +91,6 @@ jobs:
           SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_2: /tmp/avatar_skirt_2.llm
           SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_3: /tmp/avatar_skirt_3.llm
           SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_4: /tmp/avatar_skirt_4.llm
-          SLHEAD_OFFICIAL_AVATAR_EYE_LOD_1: /tmp/avatar_eye_1.llm
           SLHEAD_OFFICIAL_AVATAR_LAD: /tmp/avatar_lad.xml
           SLHEAD_OFFICIAL_SKELETON: /tmp/avatar_skeleton.xml
           SLHEAD_BENTO_DAE: /tmp/bento_angel.dae
