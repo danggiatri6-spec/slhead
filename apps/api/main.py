@@ -88,6 +88,13 @@ def _payload(session: PreviewSession, values: dict[int, float], sex: str) -> dic
             "positions": positions.tolist(),
             "faces": llm_mesh.faces.tolist(),
             "uvs": attributes.tex_coords.tolist(),
+            "normals": attributes.normals.tolist(),
+            "transform": {
+                "position": list(llm_mesh.position),
+                "rotation_degrees_xyz": list(llm_mesh.rotation_angles),
+                "scale": list(llm_mesh.scale),
+                "rotation_order": 0,
+            },
             "vertex_count": int(len(positions)),
             "face_count": int(len(llm_mesh.faces)),
         })
