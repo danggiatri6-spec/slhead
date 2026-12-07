@@ -290,6 +290,24 @@ def parse_llm(source: LlmSource, *, is_lod: bool = False) -> LlmMesh:
     skin_joints: tuple[str, ...] = ()
     morphs: list[LlmMorph] = []
     remaps: list[tuple[int, int]] = []
+    if is_lod and reader.offset < len(data):
+        # Official Viewer LOD assets carry a compatibility tail of an empty
+        # joint-name count, End Morphs marker and zero remap count. The Viewer
+        # itself ignores this tail for LODs, but real distributed files include it.
+        remaining = len(data) - reader.offset
+        if remaining != 70:
+            raise LlmFormatError(
+                f"Unexpected LOD trailer size {remaining}; expected 70-byte empty trailer"
+            )
+        joint_count = reader.u16("LOD compatibility joint count")
+        if joint_count != 0:
+            raise LlmFormatError("LOD compatibility joint count must be zero")
+        sentinel = reader.fixed_string(64, "LOD compatibility Morph sentinel")
+        if sentinel != "End Morphs":
+            raise LlmFormatError("Invalid LOD compatibility Morph sentinel")
+        remap_count = reader.unpack("<i", "LOD compatibility remap count")[0]
+        if remap_count != 0:
+            raise LlmFormatError("LOD compatibility remap count must be zero")
     if not is_lod:
         if has_weights:
             joint_count = reader.u16("skin joint count")
