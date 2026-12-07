@@ -293,3 +293,29 @@ def test_official_viewer_native_llm_scene_deforms_all_loaded_weighted_meshes():
         source_positions[target_geometry],
         err_msg="Non-default Morph evaluation mutated source mesh positions",
     )
+
+
+def test_official_viewer_head_lods_bind_to_shared_base_mesh():
+    """Official LOD files reuse the base head vertex arrays and remap table."""
+    from core.sl.llm import bind_linden_lod_mesh
+
+    base_path = os.environ.get("SLHEAD_OFFICIAL_HEAD_LLM")
+    if not base_path:
+        pytest.skip("Pinned official Viewer base head mesh is not configured")
+    base = parse_llm(base_path)
+    assert base.positions is not None
+
+    loaded = 0
+    for level in range(1, 5):
+        path = os.environ.get(f"SLHEAD_OFFICIAL_HEAD_LOD_{level}")
+        if not path:
+            continue
+        lod = parse_llm(path, is_lod=True)
+        binding = bind_linden_lod_mesh(base, lod)
+        assert binding.faces.shape[1] == 3
+        assert len(binding.faces) > 0
+        assert int(binding.faces.max()) < len(base.positions)
+        assert binding.uv_index_for_vertex(0) < len(base.tex_coords)
+        loaded += 1
+
+    assert loaded == 4, "All four official head LOD levels must be tested"
