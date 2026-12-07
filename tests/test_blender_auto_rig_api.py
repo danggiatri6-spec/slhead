@@ -16,7 +16,7 @@ def test_auto_rig_endpoint_uses_bundled_linden_skeleton_and_returns_dae(monkeypa
         source, skeleton, output = map(Path, command[-3:])
         assert source.suffix == ".obj"
         assert skeleton == api._DEFAULT_AVATAR_DIR / "avatar_skeleton.xml"
-        dae = b'<COLLADA><controller><vertex_weights><vcount>1</vcount></vertex_weights></controller><node type="JOINT"/></COLLADA>'
+        dae = b'<COLLADA><controller><vertex_weights count="1"><input semantic="JOINT" source="#joints" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1</vcount><v>0 0</v></vertex_weights></controller><node type="JOINT"/></COLLADA>'
         output.write_bytes(dae + b" " * 600)
         return type("Completed", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
