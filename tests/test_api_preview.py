@@ -20,7 +20,7 @@ def test_payload_evaluates_every_selected_mesh_with_native_skinning(monkeypatch)
 
     meshes = {
         "avatar_head.llm": SimpleNamespace(faces=np.asarray([[0, 0, 0]]), has_weights=True, position=(1, 2, 3), rotation_angles=(10, 20, 30), scale=(1, 1, 1)),
-        "avatar_eyelashes.llm": SimpleNamespace(faces=np.asarray([[0, 0, 0]]), position=(0, 0, 0), rotation_angles=(0, 0, 0), scale=(1, 1, 1)),
+        "avatar_eyelashes.llm": SimpleNamespace(faces=np.asarray([[0, 0, 0]]), has_weights=False, position=(0, 0, 0), rotation_angles=(0, 0, 0), scale=(1, 1, 1)),
     }
     session = api.PreviewSession(
         llm_meshes=meshes,
