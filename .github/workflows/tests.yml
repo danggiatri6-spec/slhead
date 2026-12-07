@@ -111,3 +111,51 @@ jobs:
       - name: Build Three.js browser editor
         working-directory: apps/web
         run: npm run build
+
+  windows-desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install desktop build dependencies
+        run: python -m pip install -e ".[api,desktop]"
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm install
+      - name: Build embedded Three.js editor
+        working-directory: apps/web
+        run: npm run build
+      - name: Package standalone Windows application
+        run: pyinstaller --noconfirm --clean apps/desktop/slhead.spec
+      - name: Smoke-test packaged desktop application
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath "dist/SLHeadStudio/SLHeadStudio.exe" -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 40; $i++) {
+              Start-Sleep -Seconds 1
+              try {
+                $health = Invoke-RestMethod "http://127.0.0.1:8765/api/health" -TimeoutSec 2
+                if ($health.ok -eq $true) { $ready = $true; break }
+              } catch { }
+            }
+            if (-not $ready) { throw "Packaged API did not become healthy" }
+            $page = Invoke-WebRequest "http://127.0.0.1:8765/" -TimeoutSec 10
+            if ($page.StatusCode -ne 200 -or $page.Content -notmatch "SLHead Studio") { throw "Embedded editor page did not load" }
+          } finally {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+          }
+      - name: Archive application
+        shell: pwsh
+        run: Compress-Archive -Path dist/SLHeadStudio/* -DestinationPath dist/SLHeadStudio-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SLHeadStudio-Windows-x64
+          path: dist/SLHeadStudio-Windows-x64.zip
+          if-no-files-found: error
