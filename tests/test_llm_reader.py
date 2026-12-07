@@ -57,8 +57,8 @@ def make_lod_llm():
     data += _vecs([1, 1, 1])
     data += struct.pack("<H", 1)
     data += struct.pack("<hhh", 0, 1, 2)
-    # Viewer LOD payload ends immediately after its face indices. It does not
-    # contain base-mesh skin-joint names, Morph sentinel, or remap table.
+    # Official LOD assets carry a compatibility trailer; the Viewer ignores it.
+    data += struct.pack("<H", 0) + _fixed("End Morphs", 64) + struct.pack("<i", 0)
     return bytes(data)
 
 
