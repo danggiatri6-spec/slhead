@@ -95,9 +95,11 @@ def assign_rigid_weights(mesh, armature, bone_name):
         raise RuntimeError("Required Linden joint is missing: " + bone_name)
     group = mesh.vertex_groups.get(bone_name) or mesh.vertex_groups.new(name=bone_name)
     all_indices = [vertex.index for vertex in mesh.data.vertices]
-    for existing in list(mesh.vertex_groups):
-        if existing.index != group.index and all_indices:
-            existing.remove(all_indices)
+    for vertex in mesh.data.vertices:
+        for membership in list(vertex.groups):
+            existing = mesh.vertex_groups[membership.group]
+            if existing.index != group.index:
+                existing.remove([vertex.index])
     if all_indices:
         group.add(all_indices, 1.0, "REPLACE")
 
@@ -119,8 +121,9 @@ def accessory_joint(mesh, armature):
             return "mEyeLeft"
         if "right" in label:
             return "mEyeRight"
-        center_x = sum((mesh.matrix_world @ vertex.co).x for vertex in mesh.data.vertices) / max(1, len(mesh.data.vertices))
-        return "mEyeLeft" if center_x >= 0 else "mEyeRight"
+        # A combined/unnamed eye object may contain both eyeballs. Do not
+        # collapse it onto one eye joint; leave it to the weighted path.
+        return None
     return None
 
 
