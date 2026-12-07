@@ -192,12 +192,24 @@ def main():
         mesh.select_set(True)
     bpy.context.view_layer.objects.active = arm
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    try:
-        bpy.ops.preferences.addon_enable(module="io_scene_dae")
-    except Exception:
-        pass
     if not hasattr(bpy.ops.wm, "collada_export"):
-        raise RuntimeError("This Blender build has no COLLADA exporter. Install/enable the COLLADA I/O extension.")
+        raise RuntimeError(
+            "This Blender build has no native COLLADA exporter. "
+            "Use an official Blender 4.5 LTS build with COLLADA I/O enabled."
+        )
+    exporter = bpy.ops.wm.collada_export
+    required_properties = {
+        "filepath", "selected", "include_armatures", "include_shapekeys",
+        "export_global_forward_selection", "export_global_up_selection",
+        "apply_global_orientation", "open_sim", "deform_bones_only",
+    }
+    available_properties = {item.identifier for item in exporter.get_rna_type().properties}
+    missing_properties = sorted(required_properties - available_properties)
+    if missing_properties:
+        raise RuntimeError(
+            "Blender COLLADA exporter is missing required properties: "
+            + ", ".join(missing_properties)
+        )
     # Match Blender 4.5's COLLADA Second Life rigged export conventions:
     # avatar forward is exported along -X with Z up, orientation is baked into
     # the exported asset, and OpenSim/SL bone-orientation compatibility is on.
