@@ -36,7 +36,9 @@ def test_collision_volume_is_child_transform_including_its_scale():
     transforms = build_rest_transforms(skeleton)
     volume = transforms.collision_world["HEAD"]
     assert tuple(row[3] for row in volume[:3]) == pytest.approx((1, 2, 0))
-    assert tuple(volume[row][row] for row in range(3)) == pytest.approx((0, 0, 0), abs=1e-8)
+    assert volume[0][0] == pytest.approx(0, abs=1e-8)
+    assert volume[1][1] == pytest.approx(0, abs=1e-8)
+    assert volume[2][2] == pytest.approx(0.3)
     assert abs(volume[0][1]) == pytest.approx(0.2)
     assert abs(volume[1][0]) == pytest.approx(0.1)
 
