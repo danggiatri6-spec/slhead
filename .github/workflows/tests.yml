@@ -26,6 +26,12 @@ jobs:
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character/avatar_head.llm \
             --output /tmp/avatar_head.llm
+      - name: Download pinned official head LOD meshes
+        run: |
+          base=https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character
+          for level in 1 2 3 4; do
+            curl --fail --location --silent --show-error "$base/avatar_head_${level}.llm" --output "/tmp/avatar_head_${level}.llm"
+          done
       - name: Download pinned official auxiliary avatar meshes
         run: |
           base=https://raw.githubusercontent.com/secondlife/viewer/dafb28b207a4c0f96235a3789f289d5c843025a2/indra/newview/character
@@ -51,6 +57,10 @@ jobs:
         env:
           SLHEAD_RUTH2_DAE: /tmp/Ruth2v4Head.dae
           SLHEAD_OFFICIAL_HEAD_LLM: /tmp/avatar_head.llm
+          SLHEAD_OFFICIAL_HEAD_LOD_1: /tmp/avatar_head_1.llm
+          SLHEAD_OFFICIAL_HEAD_LOD_2: /tmp/avatar_head_2.llm
+          SLHEAD_OFFICIAL_HEAD_LOD_3: /tmp/avatar_head_3.llm
+          SLHEAD_OFFICIAL_HEAD_LOD_4: /tmp/avatar_head_4.llm
           SLHEAD_OFFICIAL_HAIR_LLM: /tmp/avatar_hair.llm
           SLHEAD_OFFICIAL_EYELASHES_LLM: /tmp/avatar_eyelashes.llm
           SLHEAD_OFFICIAL_EYE_LLM: /tmp/avatar_eye.llm
