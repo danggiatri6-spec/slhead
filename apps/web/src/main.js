@@ -277,6 +277,14 @@ if (typeof window !== "undefined") {
       get vertexCount() {
         return meshGroup.children.reduce((sum, mesh) => sum + (mesh.geometry.getAttribute("position")?.count || 0), 0);
       },
+      get geometryChecksum() {
+        let checksum = 0;
+        for (const mesh of meshGroup.children) {
+          const array = mesh.geometry.getAttribute("position")?.array || [];
+          for (let i = 0; i < array.length; i++) checksum += array[i] * array[i] * (1 + (i % 11));
+        }
+        return checksum;
+      },
       get meshInfo() {
         return meshGroup.children.map(mesh => {
           const box = new THREE.Box3().setFromObject(mesh);
