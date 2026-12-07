@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+import sys
 from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from core.sl.avatar_lad_xml import parse_linden_avatar_lad
@@ -199,3 +201,10 @@ def delete_session(session_id: str) -> dict:
     if SESSIONS.pop(session_id, None) is None:
         raise HTTPException(404, "Preview session not found")
     return {"deleted": True}
+
+
+# Serve the compiled editor from the same process in desktop builds.
+_bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+_web_dist = _bundle_root / "apps" / "web" / "dist"
+if _web_dist.is_dir():
+    app.mount("/", StaticFiles(directory=str(_web_dist), html=True), name="editor")
