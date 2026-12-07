@@ -71,3 +71,11 @@ def test_auto_rig_rejects_non_integer_vertex_weight_count(monkeypatch, tmp_path)
             raise AssertionError("malformed vertex_weights count should be rejected")
 
     asyncio.run(run())
+
+
+
+def test_blender_worker_rejects_versions_without_supported_collada_io():
+    worker = Path(api._BUNDLE_ROOT / "core" / "blender" / "auto_rig.py").read_text(encoding="utf-8")
+    assert "version >= (5, 0, 0)" in worker
+    assert "version < (4, 2, 0)" in worker
+    assert "Blender 4.5 LTS" in worker
