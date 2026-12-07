@@ -269,7 +269,7 @@ async def auto_rig_mesh(
     blender_executable: str = Form(...),
 ):
     """Bind an imported mesh to the bundled Linden skeleton using Blender headless."""
-    filename = PurePosixPath((mesh.filename or "head.obj").replace("\\\\", "/")).name
+    filename = PurePosixPath((mesh.filename or "head.obj").replace(chr(92), "/")).name
     suffix = Path(filename).suffix.lower()
     supported = {".obj", ".fbx", ".glb", ".gltf", ".dae", ".ply", ".stl", ".blend"}
     if suffix not in supported:
