@@ -268,6 +268,28 @@ if (typeof window !== "undefined") {
       get vertexCount() {
         return meshGroup.children.reduce((sum, mesh) => sum + (mesh.geometry.getAttribute("position")?.count || 0), 0);
       },
+      get meshInfo() {
+        return meshGroup.children.map(mesh => {
+          const box = new THREE.Box3().setFromObject(mesh);
+          return {
+            name: mesh.name,
+            position: mesh.position.toArray(),
+            rotation: mesh.rotation.toArray(),
+            scale: mesh.scale.toArray(),
+            min: box.min.toArray(),
+            max: box.max.toArray(),
+            size: box.getSize(new THREE.Vector3()).toArray(),
+          };
+        });
+      },
+      get camera() {
+        return {
+          position: camera.position.toArray(),
+          target: orbit.target.toArray(),
+          groupPosition: meshGroup.position.toArray(),
+          groupRotation: meshGroup.rotation.toArray(),
+        };
+      },
       get bounds() {
         const bounds = new THREE.Box3().setFromObject(meshGroup);
         return {
