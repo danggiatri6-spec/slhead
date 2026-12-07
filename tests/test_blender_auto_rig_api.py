@@ -84,3 +84,6 @@ def test_blender_worker_rejects_versions_without_supported_collada_io():
     assert "apply_global_orientation=True" in worker
     assert "open_sim=True" in worker
     assert "include_animations=False" in worker
+    assert "required_properties" in worker
+    assert "exporter.get_rna_type().properties" in worker
+    assert "addon_enable(module=\"io_scene_dae\")" not in worker
