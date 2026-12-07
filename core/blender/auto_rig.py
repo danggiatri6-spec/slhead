@@ -32,6 +32,23 @@ def load_skeleton(xml_path, armature):
             elements.append((name, parent, head, tail, element))
             walk(element, name, head)
     walk(root)
+    by_name = {item[0]: item for item in elements}
+    if "mNeck" not in by_name or "mHead" not in by_name:
+        raise RuntimeError("Bundled Linden skeleton is missing mNeck or mHead")
+    # SL rigged mesh uploads cap the skin joint palette. Keep the complete
+    # neck-to-head chain and all facial descendants, not unrelated body limbs.
+    included = set()
+    current = "mNeck"
+    while current:
+        included.add(current)
+        current = by_name[current][1] if current in by_name else None
+    for name, parent, head, tail, element in elements:
+        current = parent
+        while current and current != "mHead":
+            current = by_name[current][1] if current in by_name else None
+        if current == "mHead":
+            included.add(name)
+    elements = [item for item in elements if item[0] in included]
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.mode_set(mode="EDIT")
     edit = armature.data.edit_bones
@@ -90,6 +107,10 @@ def main():
         mesh.select_set(True)
     bpy.context.view_layer.objects.active = arm
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    try:
+        bpy.ops.preferences.addon_enable(module="io_scene_dae")
+    except Exception:
+        pass
     if not hasattr(bpy.ops.wm, "collada_export"):
         raise RuntimeError("This Blender build has no COLLADA exporter. Install/enable the COLLADA I/O extension.")
     bpy.ops.wm.collada_export(filepath=output_path, selected=True, include_armatures=True, include_shapekeys=True)
