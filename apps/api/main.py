@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 from uuid import uuid4
+import xml.etree.ElementTree as ET
 
 import numpy as np
 
@@ -314,6 +315,23 @@ async def auto_rig_mesh(
             detail = (completed.stderr or completed.stdout or "Unknown Blender error")[-5000:]
             raise HTTPException(422, "Automatic Linden rigging failed: " + detail)
         payload = output.read_bytes()
+        try:
+            dae_root = ET.fromstring(payload)
+        except ET.ParseError as exc:
+            raise HTTPException(422, f"Blender produced malformed COLLADA: {exc}") from exc
+        local = lambda element: element.tag.rsplit("}", 1)[-1]
+        controllers = [element for element in dae_root.iter() if local(element) == "controller"]
+        joints = [element for element in dae_root.iter()
+                  if local(element) == "node" and element.get("type") == "JOINT"]
+        vertex_weights = [element for element in dae_root.iter() if local(element) == "vertex_weights"]
+        if not controllers or not joints or not vertex_weights:
+            raise HTTPException(422, "Export is not a rigged COLLADA file: controller, JOINT nodes or vertex_weights are missing")
+        if len(joints) > 110:
+            raise HTTPException(422, f"Export contains {len(joints)} joints; SL rigged mesh limit is 110")
+        for weights in vertex_weights:
+            counts = next((element for element in weights if local(element) == "vcount"), None)
+            if counts is None or not counts.text or any(int(value) < 1 for value in counts.text.split()):
+                raise HTTPException(422, "Export contains vertices without skin weights")
     return StreamingResponse(
         io.BytesIO(payload), media_type="model/vnd.collada+xml",
         headers={"Content-Disposition": 'attachment; filename="slhead_rigged.dae"'},
