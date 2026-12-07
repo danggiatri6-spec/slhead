@@ -36,7 +36,7 @@ The desktop and cloud applications will call the same `core` package. Blender ma
 
 ### Windows desktop build
 
-The Windows CI job builds a self-contained `SLHeadStudio` folder containing the Python API and compiled Three.js editor. Download the `SLHeadStudio-Windows-x64` workflow artifact, extract it, and run `SLHeadStudio.exe`. No Node.js or Python installation is required on the target PC. The first MVP still asks you to select the matching `avatar_lad.xml`, `avatar_skeleton.xml`, and base `.llm` files.
+The Windows CI job downloads the pinned official Viewer avatar assets and builds a self-contained `SLHeadStudio` folder containing the Python API, compiled Three.js editor, and default avatar resources. Download the `SLHeadStudio-Windows-x64` workflow artifact, extract it, and run `SLHeadStudio.exe`. No Node.js or Python installation is required on the target PC. The desktop package now includes a pinned official Second Life Viewer default avatar set (`avatar_head.llm`, `avatar_eye.llm`, `avatar_eyelashes.llm`, `avatar_lad.xml`, and `avatar_skeleton.xml`). The editor loads this set automatically on startup; custom matching files remain available as an override. A preview skin texture is optional and is not bundled in this build.
 
 ### Run from source
 
