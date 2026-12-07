@@ -70,3 +70,51 @@ def test_update_rejects_unknown_or_unavailable_visual_parameters():
             raise AssertionError("unknown parameter must be rejected")
     finally:
         api.SESSIONS.pop(session_id, None)
+
+
+def test_official_bundled_avatar_assets_initialize_native_preview():
+    """Exercise the same multi-file import path used by the built-in Load button."""
+    import asyncio
+    import io
+    import os
+
+    import pytest
+    from starlette.datastructures import UploadFile
+
+    names_and_env = [
+        ("avatar_head.llm", "SLHEAD_OFFICIAL_HEAD_LLM"),
+        ("avatar_eye.llm", "SLHEAD_OFFICIAL_EYE_LLM"),
+        ("avatar_eyelashes.llm", "SLHEAD_OFFICIAL_EYELASHES_LLM"),
+        ("avatar_lad.xml", "SLHEAD_OFFICIAL_AVATAR_LAD"),
+        ("avatar_skeleton.xml", "SLHEAD_OFFICIAL_SKELETON"),
+    ]
+    paths = [(name, os.environ.get(key)) for name, key in names_and_env]
+    if any(not path or not os.path.isfile(path) for _, path in paths):
+        pytest.skip("Pinned official avatar assets are only downloaded in integration CI")
+
+    async def upload(name, path):
+        with open(path, "rb") as source:
+            return UploadFile(filename=name, file=io.BytesIO(source.read()))
+
+    async def run_import():
+        mesh_uploads = [await upload(name, path) for name, path in paths[:3]]
+        lad_upload = await upload(*paths[3])
+        skeleton_upload = await upload(*paths[4])
+        return await api.create_session(mesh_uploads, lad_upload, skeleton_upload)
+
+    result = asyncio.run(run_import())
+    try:
+        assert result["mesh_files"] == [
+            "avatar_head.llm",
+            "avatar_eye.llm",
+            "avatar_eyelashes.llm",
+        ]
+        assert result["preview"]["meshes"]
+        assert {item["mesh_file"] for item in result["preview"]["meshes"]} == set(result["mesh_files"])
+        assert result["preview"]["vertex_count"] > 0
+        assert result["preview"]["face_count"] > 0
+        assert result["skeleton_bones"] > 0
+        assert result["parameters"]
+        assert all(item["positions"] for item in result["preview"]["meshes"])
+    finally:
+        api.delete_session(result["session_id"])
