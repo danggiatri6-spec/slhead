@@ -82,3 +82,18 @@ def test_viewer_total_skin_offset_sums_only_base_joint_pivots():
     </linden_skeleton>""")
     transforms = build_rest_transforms(skeleton)
     assert transforms.bone_total_skin_offsets["face"] == pytest.approx((1, 2, 0))
+
+
+def test_bundled_linden_skeleton_resolves_all_joint_inverse_matrices():
+    from pathlib import Path
+    asset = Path(__file__).parents[1] / "apps/desktop/assets/default-avatar/avatar_skeleton.xml"
+    skeleton = parse_linden_skeleton(asset)
+    transforms = build_rest_transforms(skeleton)
+    assert len(transforms.bone_world) == 133
+    assert len(transforms.bone_inverse) == 133
+    assert len(transforms.collision_world) == 26
+    assert "mHead" in transforms.bone_total_skin_offsets
+    for name, matrix in transforms.bone_world.items():
+        _close_matrix(multiply(matrix, transforms.bone_inverse[name]), (
+            (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1),
+        ), eps=1e-6)
