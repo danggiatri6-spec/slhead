@@ -23,6 +23,9 @@ from core.sl.skeleton_xml import parse_linden_skeleton
 
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 MAX_MESHES_PER_SESSION = 12
+_BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+_DEFAULT_AVATAR_DIR = _BUNDLE_ROOT / "apps" / "desktop" / "assets" / "default-avatar"
+_DEFAULT_MESHES = ("avatar_head.llm", "avatar_eye.llm", "avatar_eyelashes.llm")
 app = FastAPI(title="SLHead Studio API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
@@ -110,6 +113,21 @@ def _payload(session: PreviewSession, values: dict[int, float], sex: str) -> dic
 @app.get("/api/health")
 def health() -> dict:
     return {"ok": True, "engine": "native-llm-morph-skin", "sessions": len(SESSIONS)}
+
+
+@app.get("/api/default-avatar")
+def default_avatar_assets() -> dict:
+    required = (*_DEFAULT_MESHES, "avatar_lad.xml", "avatar_skeleton.xml")
+    missing = [name for name in required if not (_DEFAULT_AVATAR_DIR / name).is_file()]
+    if missing:
+        return {"available": False, "missing": missing, "meshes": []}
+    return {
+        "available": True,
+        "meshes": list(_DEFAULT_MESHES),
+        "avatar_lad": "avatar_lad.xml",
+        "skeleton": "avatar_skeleton.xml",
+        "asset_base": "/assets/default-avatar",
+    }
 
 
 @app.post("/api/sessions")
@@ -204,7 +222,9 @@ def delete_session(session_id: str) -> dict:
 
 
 # Serve the compiled editor from the same process in desktop builds.
-_bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
-_web_dist = _bundle_root / "apps" / "web" / "dist"
+_default_assets = _BUNDLE_ROOT / "apps" / "desktop" / "assets"
+if _default_assets.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(_default_assets)), name="assets")
+_web_dist = _BUNDLE_ROOT / "apps" / "web" / "dist"
 if _web_dist.is_dir():
     app.mount("/", StaticFiles(directory=str(_web_dist), html=True), name="editor")
