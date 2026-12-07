@@ -16,7 +16,7 @@ def test_auto_rig_endpoint_uses_bundled_linden_skeleton_and_returns_dae(monkeypa
         source, skeleton, output = map(Path, command[-3:])
         assert source.suffix == ".obj"
         assert skeleton == api._DEFAULT_AVATAR_DIR / "avatar_skeleton.xml"
-        dae = b'<COLLADA><controller><vertex_weights count="1"><input semantic="JOINT" source="#joints" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1</vcount><v>0 0</v></vertex_weights></controller><node type="JOINT"/></COLLADA>'
+        dae = b'<COLLADA><library_controllers><controller id="c"><skin source="#mesh"><source id="joints"><Name_array id="ja" count="1">mHead</Name_array><technique_common><accessor source="#ja" count="1"/></technique_common></source><source id="weights"><float_array id="wa" count="1">1.0</float_array><technique_common><accessor source="#wa" count="1"/></technique_common></source><vertex_weights count="1"><input semantic="JOINT" source="#joints" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1</vcount><v>0 0</v></vertex_weights></skin></controller></library_controllers><node type="JOINT"/></COLLADA>';
         output.write_bytes(dae + b" " * 600)
         return type("Completed", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
@@ -54,7 +54,7 @@ def test_auto_rig_rejects_non_integer_vertex_weight_count(monkeypatch, tmp_path)
 
     def fake_run(command, **kwargs):
         output = Path(command[-1])
-        dae = b'<COLLADA><controller><vertex_weights count="bad"><input semantic="JOINT" source="#joints" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1</vcount><v>0 0</v></vertex_weights></controller><node type="JOINT"/></COLLADA>'
+        dae = b'<COLLADA><library_controllers><controller id="c"><skin source="#mesh"><source id="joints"><Name_array id="ja" count="1">mHead</Name_array><technique_common><accessor source="#ja" count="1"/></technique_common></source><source id="weights"><float_array id="wa" count="1">1.0</float_array><technique_common><accessor source="#wa" count="1"/></technique_common></source><vertex_weights count="bad"><input semantic="JOINT" source="#joints" offset="0"/><input semantic="WEIGHT" source="#weights" offset="1"/><vcount>1</vcount><v>0 0</v></vertex_weights></skin></controller></library_controllers><node type="JOINT"/></COLLADA>';
         output.write_bytes(dae + b" " * 600)
         return type("Completed", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
