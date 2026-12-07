@@ -78,6 +78,8 @@ class RestTransformSet:
     bone_inverse: dict[str, Matrix4]
     collision_world: dict[str, Matrix4]
     collision_inverse: dict[str, Matrix4]
+    bone_skin_offsets: dict[str, tuple[float, float, float]]
+    bone_total_skin_offsets: dict[str, tuple[float, float, float]]
 
 
 def build_rest_transforms(definition: LindenSkeletonDefinition) -> RestTransformSet:
@@ -100,6 +102,26 @@ def build_rest_transforms(definition: LindenSkeletonDefinition) -> RestTransform
     for bone in definition.bones:
         resolve(bone.name)
 
+    # LLJoint stores each XML pivot as a skin offset, separately from its
+    # local position. totalSkinOffset() accumulates only support="base"
+    # offsets on the path from the joint to the root; extended joints do not
+    # contribute their own pivot.
+    skin_offsets = {bone.name: tuple(float(v) for v in bone.pivot)
+                    for bone in definition.bones}
+    total_skin_offsets: dict[str, tuple[float, float, float]] = {}
+
+    def resolve_skin_offset(name: str) -> tuple[float, float, float]:
+        if name in total_skin_offsets:
+            return total_skin_offsets[name]
+        bone = bones[name]
+        parent_offset = resolve_skin_offset(bone.parent) if bone.parent else (0.0, 0.0, 0.0)
+        own_offset = skin_offsets[name] if bone.support == "base" else (0.0, 0.0, 0.0)
+        total_skin_offsets[name] = tuple(parent_offset[i] + own_offset[i] for i in range(3))
+        return total_skin_offsets[name]
+
+    for bone in definition.bones:
+        resolve_skin_offset(bone.name)
+
     collision_world: dict[str, Matrix4] = {}
     for volume in definition.collision_volumes:
         collision_world[volume.name] = multiply(
@@ -110,6 +132,8 @@ def build_rest_transforms(definition: LindenSkeletonDefinition) -> RestTransform
         bone_inverse={name: inverse(matrix) for name, matrix in world.items()},
         collision_world=collision_world,
         collision_inverse={name: inverse(matrix) for name, matrix in collision_world.items()},
+        bone_skin_offsets=skin_offsets,
+        bone_total_skin_offsets=total_skin_offsets,
     )
 
 
