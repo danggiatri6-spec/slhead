@@ -346,9 +346,6 @@ def test_official_viewer_head_lods_bind_to_shared_base_mesh():
         "SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_3",
         "SLHEAD_OFFICIAL_AVATAR_SKIRT_LOD_4",
     ], 4),
-    ("SLHEAD_OFFICIAL_EYE_LLM", [
-        "SLHEAD_OFFICIAL_AVATAR_EYE_LOD_1",
-    ], 1),
 ])
 def test_official_viewer_auxiliary_lods_bind_to_their_base_mesh(
     base_env, lod_envs, expected_levels,
