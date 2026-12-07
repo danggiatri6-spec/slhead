@@ -1,0 +1,101 @@
+"""Blender background worker: bind an imported head mesh to bundled Linden skeleton.
+
+Run by SLHead API using: blender -b --python auto_rig.py -- INPUT SKELETON_XML OUTPUT_DAE
+The skeleton is always supplied by SLHead's bundled avatar_skeleton.xml.
+"""
+import bpy
+import math
+import os
+import sys
+import xml.etree.ElementTree as ET
+from mathutils import Vector
+
+def args():
+    values = sys.argv[sys.argv.index("--") + 1:]
+    if len(values) != 3:
+        raise RuntimeError("Expected INPUT, SKELETON_XML, OUTPUT_DAE after --")
+    return values
+
+def load_skeleton(xml_path, armature):
+    root = ET.parse(xml_path).getroot()
+    bones = {}
+    elements = []
+    def walk(node, parent=None, parent_head=Vector((0, 0, 0))):
+        for element in node.findall("bone"):
+            name = element.get("name")
+            pos = Vector(tuple(float(v) for v in element.get("pos", "0 0 0").split()))
+            head = parent_head + pos
+            end = Vector(tuple(float(v) for v in element.get("end", "0 0 0").split()))
+            tail = head + end
+            if (tail-head).length < 1e-5:
+                tail = head + Vector((0, 0.01, 0))
+            elements.append((name, parent, head, tail, element))
+            walk(element, name, head)
+    walk(root)
+    bpy.context.view_layer.objects.active = armature
+    bpy.ops.object.mode_set(mode="EDIT")
+    edit = armature.data.edit_bones
+    for name, parent, head, tail, element in elements:
+        bone = edit.new(name)
+        bone.head = head
+        bone.tail = tail
+        if parent and parent in edit:
+            bone.parent = edit[parent]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return [item[0] for item in elements]
+
+def main():
+    input_path, skeleton_path, output_path = args()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    ext = os.path.splitext(input_path)[1].lower()
+    importers = {
+        ".obj": lambda: bpy.ops.wm.obj_import(filepath=input_path),
+        ".fbx": lambda: bpy.ops.import_scene.fbx(filepath=input_path),
+        ".glb": lambda: bpy.ops.import_scene.gltf(filepath=input_path),
+        ".gltf": lambda: bpy.ops.import_scene.gltf(filepath=input_path),
+        ".dae": lambda: bpy.ops.wm.collada_import(filepath=input_path),
+        ".ply": lambda: bpy.ops.import_mesh.ply(filepath=input_path),
+        ".stl": lambda: bpy.ops.wm.stl_import(filepath=input_path),
+        ".blend": lambda: bpy.ops.wm.open_mainfile(filepath=input_path),
+    }
+    if ext not in importers:
+        raise RuntimeError("Unsupported mesh format: " + ext)
+    importers[ext]()
+    meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    if not meshes:
+        raise RuntimeError("No mesh objects found in imported file")
+    bpy.ops.object.select_all(action="DESELECT")
+    arm_data = bpy.data.armatures.new("LindenSkeleton")
+    arm = bpy.data.objects.new("LindenSkeleton", arm_data)
+    bpy.context.collection.objects.link(arm)
+    names = load_skeleton(skeleton_path, arm)
+    for mesh in meshes:
+        # Keep the mesh object and material boundaries; bind each object to the
+        # same Linden armature using Blender's automatic heat weights.
+        bpy.ops.object.select_all(action="DESELECT")
+        mesh.select_set(True)
+        arm.select_set(True)
+        bpy.context.view_layer.objects.active = arm
+        try:
+            bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+        except RuntimeError as exc:
+            raise RuntimeError("Automatic weights failed for mesh " + mesh.name + ": " + str(exc))
+        groups = {group.name for group in mesh.vertex_groups}
+        missing = [name for name in names if name not in groups]
+        if not groups or all(not group.name for group in mesh.vertex_groups):
+            raise RuntimeError("Automatic weights produced no vertex groups for " + mesh.name)
+    bpy.ops.object.select_all(action="DESELECT")
+    arm.select_set(True)
+    for mesh in meshes:
+        mesh.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    if not hasattr(bpy.ops.wm, "collada_export"):
+        raise RuntimeError("This Blender build has no COLLADA exporter. Install/enable the COLLADA I/O extension.")
+    bpy.ops.wm.collada_export(filepath=output_path, selected=True, include_armatures=True, include_shapekeys=True)
+    if not os.path.isfile(output_path) or os.path.getsize(output_path) < 512:
+        raise RuntimeError("COLLADA exporter did not produce a valid output file")
+    print("SLHEAD_AUTO_RIG_OK bones=%d meshes=%d" % (len(names), len(meshes)))
+
+if __name__ == "__main__":
+    main()
