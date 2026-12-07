@@ -1,5 +1,6 @@
 # PyInstaller onedir spec: bundled Python API + built Three.js editor.
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parents[1]
 WEB_DIST = ROOT / "apps" / "web" / "dist"
@@ -11,14 +12,12 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=[],
     datas=[(str(WEB_DIST), "apps/web/dist")],
-    hiddenimports=[
-        "uvicorn.logging",
-        "uvicorn.loops.auto",
-        "uvicorn.protocols.http.auto",
-        "uvicorn.protocols.websockets.auto",
-        "uvicorn.lifespan.on",
-        "multipart",
-    ],
+    hiddenimports=(
+        collect_submodules("uvicorn")
+        + collect_submodules("fastapi")
+        + collect_submodules("starlette")
+        + ["multipart"]
+    ),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
