@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import math
 from typing import Iterable
 
-from .skeleton_xml import LindenSkeletonDefinition, LindenBone, LindenCollisionVolume
+from .skeleton_xml import LindenSkeletonDefinition
 
 Matrix4 = tuple[tuple[float, float, float, float], ...]
 
@@ -54,7 +54,7 @@ def inverse(matrix: Matrix4) -> Matrix4:
 
 def local_transform(position: Iterable[float], rotation_degrees: Iterable[float],
                     scale: Iterable[float]) -> Matrix4:
-    """Build T * Rx * Ry * Rz * S from Linden XYZ Euler degrees."""
+    """Build T * Rx * Ry * Rz * S from Viewer mayaQ(..., LLQuaternion::XYZ)."""
     x, y, z = (math.radians(float(v)) for v in rotation_degrees)
     sx, sy, sz = (float(v) for v in scale)
     px, py, pz = (float(v) for v in position)
