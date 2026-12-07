@@ -4,7 +4,6 @@ Run by SLHead API using: blender -b --python auto_rig.py -- INPUT SKELETON_XML O
 The skeleton is always supplied by SLHead's bundled avatar_skeleton.xml.
 """
 import bpy
-import math
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -18,7 +17,6 @@ def args():
 
 def load_skeleton(xml_path, armature):
     root = ET.parse(xml_path).getroot()
-    bones = {}
     elements = []
     def walk(node, parent=None, parent_head=Vector((0, 0, 0))):
         for element in node.findall("bone"):
@@ -128,6 +126,21 @@ def accessory_joint(mesh, armature):
 
 
 def main():
+    # Blender 5 removed the native COLLADA importer/exporter. The newer
+    # community extension does not currently provide equivalent rigged-skin
+    # export, so attempting it would not produce a reliable SL-ready DAE.
+    version = bpy.app.version
+    if version >= (5, 0, 0):
+        raise RuntimeError(
+            "Blender %d.%d removed native COLLADA rigged export. "
+            "Install Blender 4.5 LTS (last native COLLADA release) for SLHead auto-rigging."
+            % (version[0], version[1])
+        )
+    if version < (4, 2, 0):
+        raise RuntimeError(
+            "SLHead auto-rigging currently requires Blender 4.2 through 4.5 LTS; "
+            "older importer APIs are not supported."
+        )
     input_path, skeleton_path, output_path = args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ext = os.path.splitext(input_path)[1].lower()
