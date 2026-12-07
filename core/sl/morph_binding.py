@@ -357,9 +357,6 @@ def deform_linden_llm_mesh_appearance(
         raise ValueError(f"No MeshAsset supplied for Linden mesh {mesh_file!r}")
     if llm_mesh is None:
         raise ValueError(f"No decoded LLM supplied for Linden mesh {mesh_file!r}")
-    if llm_mesh.packed_weights is None or not llm_mesh.has_weights:
-        raise ValueError(f"Linden mesh {mesh_file!r} has no native packed skin weights")
-
     effective = resolve_linden_effective_parameter_values(definition, values)
     local = evaluate_linden_skeleton_parameters(
         definition, skeleton, effective, sex=sex, mesh_file=mesh_file,
@@ -399,6 +396,12 @@ def deform_linden_llm_mesh_appearance(
     morphed = apply_linden_morph_parameters(
         asset, bindings, effective, mesh_file=mesh_file, sex=sex,
     )
+    # Not every official Viewer base mesh is skinned. In particular,
+    # avatar_eye.llm is an unweighted rigid attachment; Viewer renders it
+    # in its mesh-local transform instead of requiring packed joint weights.
+    # Keep its native Morph result and let the scene transform place it.
+    if llm_mesh.packed_weights is None or not llm_mesh.has_weights:
+        return morphed
     return deform_with_linden_packed_weights(
         morphed,
         llm_mesh.packed_weights,
