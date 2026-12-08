@@ -23,8 +23,9 @@ def test_bind_pose_preserves_palette_order_and_local_hierarchy():
     assert pose.joints[1].parent is None
     assert pose.coordinate_space == "linden-avatar-source-space"
     assert len(pose.bind_shape_matrix) == 16
-    assert _matrix(pose.joints[0].bind_transform)[:3, :3] == pytest.approx(
-        ((0, -1, 0), (1, 0, 0), (0, 0, 1)), abs=1e-8
+    np.testing.assert_allclose(
+        _matrix(pose.joints[0].bind_transform)[:3, :3],
+        ((0, -1, 0), (1, 0, 0), (0, 0, 1)), atol=1e-8,
     )
     assert _matrix(pose.joints[0].bind_transform)[:3, 3] == pytest.approx((0, 0, 3))
 
