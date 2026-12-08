@@ -7,10 +7,12 @@ influence indices are remapped without changing weights or vertex topology.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import numpy as np
 from numbers import Integral
 
-from core.asset.model import Joint, Skeleton, SkinWeights
+from core.asset.model import Joint, MeshAsset, Skeleton, SkinWeights
 from .collada_bind_pose import build_collada_bind_pose
+from core.collada.coordinate_space import collada_to_canonical_matrix, convert_column_major_matrix
 from .skeleton_xml import LindenSkeletonDefinition
 
 
@@ -89,3 +91,65 @@ def build_linden_rig_asset(
     if validation_errors:
         raise ValueError("Invalid skin weights: " + "; ".join(validation_errors))
     return LindenRigAsset(joints, remapped_skin, bind_pose.bind_shape_matrix)
+
+
+
+def apply_linden_rig_to_mesh_asset(
+    asset: MeshAsset,
+    definition: LindenSkeletonDefinition,
+    *,
+    max_joints: int = 110,
+) -> MeshAsset:
+    """Replace a provisional DAE rig with native Linden transforms.
+
+    Imported COLLADA geometry is canonical Y_UP/meters. Linden skeleton
+    transforms are evaluated in avatar source-space (Z_UP/meters), so their
+    local matrices and inverse binds are converted with the same basis before
+    they are paired with the mesh. A non-identity bind-shape matrix is baked
+    into positions before resetting it to identity.
+    """
+    if asset.skin is None:
+        raise ValueError("Cannot apply a Linden rig to a mesh without skin weights")
+
+    rig = build_linden_rig_asset(definition, asset.skin, max_joints=max_joints)
+    coordinate = collada_to_canonical_matrix("Z_UP", 1.0)
+
+    def convert_joint(joint: Joint) -> Joint:
+        return Joint(
+            name=joint.name,
+            parent=joint.parent,
+            inverse_bind_matrix=convert_column_major_matrix(
+                joint.inverse_bind_matrix, coordinate,
+            ) if joint.inverse_bind_matrix is not None else None,
+            bind_transform=convert_column_major_matrix(
+                joint.bind_transform, coordinate,
+            ) if joint.bind_transform is not None else None,
+        )
+
+    bind_shape = (
+        np.asarray(asset.bind_shape_matrix, dtype=np.float64).reshape(4, 4).T
+        if asset.bind_shape_matrix is not None else np.eye(4, dtype=np.float64)
+    )
+    if bind_shape.shape != (4, 4) or not np.isfinite(bind_shape).all():
+        raise ValueError("Source bind shape matrix must be a finite 4x4 matrix")
+    homogeneous = np.column_stack((asset.positions, np.ones(len(asset.positions))))
+    baked_positions = (bind_shape @ homogeneous.T).T[:, :3]
+
+    metadata = dict(asset.metadata)
+    metadata.update({
+        "rig_source": "bundled avatar_skeleton.xml",
+        "rig_coordinate_space": "Y_UP meters",
+        "source_bind_shape_baked": asset.bind_shape_matrix is not None,
+    })
+    return MeshAsset(
+        name=asset.name,
+        positions=baked_positions,
+        faces=asset.faces.copy(),
+        uvs=asset.uvs.copy() if asset.uvs is not None else None,
+        skeleton=Skeleton([convert_joint(joint) for joint in rig.skeleton.joints]),
+        skin=rig.skin,
+        morphs=asset.morphs,
+        metadata=metadata,
+        face_uv_indices=asset.face_uv_indices.copy() if asset.face_uv_indices is not None else None,
+        bind_shape_matrix=tuple(np.eye(4, dtype=np.float64).T.reshape(-1)),
+    )
