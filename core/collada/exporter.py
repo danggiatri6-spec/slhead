@@ -52,10 +52,12 @@ def validate_sl_upload_limits(asset: MeshAsset) -> list[str]:
     if len(asset.skin.joint_names) > 110:
         errors.append(f"Skin lists {len(asset.skin.joint_names)} joints; SL mesh-object limit is 110")
     for vertex, influences in enumerate(asset.skin.vertex_influences):
-        if len(influences) > 4:
+        if not influences:
+            errors.append(f"Vertex {vertex} has no skin influences; every rigged vertex must be weighted")
+        elif len(influences) > 4:
             errors.append(f"Vertex {vertex} has {len(influences)} influences; SL supports at most 4")
-            if len(errors) >= 20:
-                break
+        if len(errors) >= 20:
+            break
     return errors
 
 
