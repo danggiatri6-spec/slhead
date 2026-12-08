@@ -475,6 +475,11 @@ async def auto_rig_mesh(
             provisional_payload = output.read_bytes()
             provisional_root = ET.fromstring(provisional_payload)
             _validate_collada_skin(provisional_root)
+            if any(element.tag.rsplit("}", 1)[-1] == "morph" for element in provisional_root.iter()):
+                raise ValueError(
+                    "Blender exported COLLADA Morph controllers (shape keys), which this native "
+                    "Linden rebuild path does not yet preserve; refusing to drop them silently."
+                )
             provisional_asset = import_dae(output)
             geometry_count = int(provisional_asset.metadata.get("geometry_count", 0))
             if geometry_count != 1:
