@@ -66,3 +66,61 @@ def test_bundled_avatar_bind_pose_covers_native_skeleton():
     assert len({joint.name for joint in pose.joints}) == 133
     assert all(len(joint.bind_transform) == 16 for joint in pose.joints)
     assert all(len(joint.inverse_bind_matrix) == 16 for joint in pose.joints)
+
+
+
+def test_bind_pose_local_chain_reconstructs_adjusted_world_and_inverse_is_identity():
+    from core.sl.joint_transforms import evaluate_linden_joint_world_transforms
+
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="4" num_collision_volumes="0">
+      <bone name="root" pos="3 -2 1" rot="0 0 30" scale="2 3 0.5" pivot="0.5 0 0" support="base">
+        <bone name="neck" pos="1 2 0" rot="10 0 0" scale="1 2 1" pivot="0 0.25 0" support="base">
+          <bone name="head" pos="0 0 4" rot="0 20 0" pivot="9 9 9" support="extended">
+            <bone name="jaw" pos="0.5 0 1" rot="0 0 -15" scale="0.8 1.1 1"/>
+          </bone>
+        </bone>
+      </bone>
+    </linden_skeleton>""")
+    pose = build_collada_bind_pose(skeleton)
+    evaluated = evaluate_linden_joint_world_transforms(skeleton)
+    by_name = {bone.name: bone for bone in skeleton.bones}
+    records = {joint.name: joint for joint in pose.joints}
+
+    adjusted_world = {}
+    for bone in skeleton.bones:
+        offset = np.zeros(3)
+        current = bone
+        while current is not None:
+            if current.support == "base":
+                offset += np.asarray(current.pivot)
+            current = by_name[current.parent] if current.parent else None
+        pivot = np.eye(4)
+        pivot[:3, 3] = -offset
+        adjusted_world[bone.name] = np.asarray(evaluated[bone.name].world_matrix) @ pivot
+
+    rebuilt = {}
+    for bone in skeleton.bones:
+        local = _matrix(records[bone.name].bind_transform)
+        rebuilt[bone.name] = local if bone.parent is None else rebuilt[bone.parent] @ local
+        np.testing.assert_allclose(rebuilt[bone.name], adjusted_world[bone.name], atol=1e-8)
+        inverse = _matrix(records[bone.name].inverse_bind_matrix)
+        np.testing.assert_allclose(inverse @ adjusted_world[bone.name], np.eye(4), atol=1e-8)
+
+
+def test_linden_child_offset_uses_parent_scale_but_child_matrix_does_not_inherit_it():
+    from core.sl.joint_transforms import evaluate_linden_joint_world_transforms
+
+    skeleton = parse_linden_skeleton("""<linden_skeleton num_bones="2" num_collision_volumes="0">
+      <bone name="root" pos="0 0 0" rot="0 0 90" scale="2 3 4">
+        <bone name="child" pos="1 0 0" scale="5 6 7"/>
+      </bone>
+    </linden_skeleton>""")
+    world = evaluate_linden_joint_world_transforms(skeleton)
+    # Parent scale affects the child's local offset before parent rotation.
+    assert world["child"].world_position == pytest.approx((0, 2, 0), abs=1e-8)
+    # The child's world matrix uses its own local scale, not parent*child scale.
+    np.testing.assert_allclose(
+        np.asarray(world["child"].world_matrix)[:3, :3],
+        np.diag((5, 6, 7)) @ np.asarray(((0, -1, 0), (1, 0, 0), (0, 0, 1))),
+        atol=1e-8,
+    )
