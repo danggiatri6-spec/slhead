@@ -381,6 +381,51 @@ def _parse_skin(
     return Skeleton(joints), SkinWeights(tuple(joint_names), influences), bind_shape_matrix
 
 
+def _canonicalize_collada_coordinates(
+    root: ET.Element,
+    positions: np.ndarray,
+    skeleton: Skeleton,
+    bind_shape_matrix: tuple[float, ...] | None,
+) -> tuple[np.ndarray, Skeleton, tuple[float, ...] | None, str, float]:
+    """Convert geometry and skin matrices together into Y_UP meters."""
+    from .coordinate_space import (
+        collada_to_canonical_matrix,
+        convert_column_major_matrix,
+        convert_points_to_canonical,
+    )
+
+    asset = _first(root, "asset")
+    unit = _first(asset, "unit") if asset is not None else None
+    axis_element = _first(asset, "up_axis") if asset is not None else None
+    source_axis = (axis_element.text or "Y_UP").strip().upper() if axis_element is not None else "Y_UP"
+    try:
+        source_meter = float(unit.get("meter", "1")) if unit is not None else 1.0
+        transform = collada_to_canonical_matrix(source_axis, source_meter)
+        converted_positions = convert_points_to_canonical(positions, transform)
+        converted_joints = Skeleton([
+            Joint(
+                name=joint.name,
+                parent=joint.parent,
+                inverse_bind_matrix=(
+                    convert_column_major_matrix(joint.inverse_bind_matrix, transform)
+                    if joint.inverse_bind_matrix is not None else None
+                ),
+                bind_transform=(
+                    convert_column_major_matrix(joint.bind_transform, transform)
+                    if joint.bind_transform is not None else None
+                ),
+            )
+            for joint in skeleton.joints
+        ])
+        converted_bind_shape = (
+            convert_column_major_matrix(bind_shape_matrix, transform)
+            if bind_shape_matrix is not None else None
+        )
+    except (TypeError, ValueError, np.linalg.LinAlgError) as exc:
+        raise ColladaImportError(f"Invalid COLLADA coordinate metadata or transform: {exc}") from exc
+    return converted_positions, converted_joints, converted_bind_shape, source_axis, source_meter
+
+
 def import_dae(path: str | Path) -> MeshAsset:
     """Import the first geometry and its matching skin controller from COLLADA.
 
@@ -399,8 +444,13 @@ def import_dae(path: str | Path) -> MeshAsset:
     geometry_id = first_geometry.get("id") if first_geometry is not None else None
     parsed_skin = _parse_skin(root, len(positions), geometry_id)
     skeleton, skin, bind_shape_matrix = parsed_skin if parsed_skin else (Skeleton(), None, None)
+    positions, skeleton, bind_shape_matrix, source_axis, source_meter = _canonicalize_collada_coordinates(
+        root, positions, skeleton, bind_shape_matrix,
+    )
     return MeshAsset(name, positions, faces, uvs, skeleton, skin,
                      metadata={"geometry_count": geometry_count, "source_format": "COLLADA",
+                               "source_up_axis": source_axis, "source_unit_meter": source_meter,
+                               "canonical_up_axis": "Y_UP", "canonical_unit": "meter",
                                "import_scope": "first geometry; triangles/polylist; matching skin controller"},
                      face_uv_indices=face_uv_indices, bind_shape_matrix=bind_shape_matrix)
 
@@ -430,10 +480,15 @@ def import_dae_scene(path: str | Path) -> MeshScene:
         name, positions, faces, uvs, face_uv_indices, _ = _parse_geometry(root, geometry_id)
         parsed_skin = _parse_skin(root, len(positions), geometry_id)
         skeleton, skin, bind_shape_matrix = parsed_skin if parsed_skin else (Skeleton(), None, None)
+        positions, skeleton, bind_shape_matrix, source_axis, source_meter = _canonicalize_collada_coordinates(
+            root, positions, skeleton, bind_shape_matrix,
+        )
         meshes[geometry_id] = MeshAsset(
             name=name, positions=positions, faces=faces, uvs=uvs,
             skeleton=skeleton, skin=skin,
             metadata={"geometry_id": geometry_id, "source_format": "COLLADA",
+                      "source_up_axis": source_axis, "source_unit_meter": source_meter,
+                      "canonical_up_axis": "Y_UP", "canonical_unit": "meter",
                       "import_scope": "scene geometry; triangles/polylist; matching skin controller",
                       "scene_geometry_index": index, "scene_geometry_count": len(geometries)},
             face_uv_indices=face_uv_indices, bind_shape_matrix=bind_shape_matrix,
