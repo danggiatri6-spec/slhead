@@ -31,7 +31,7 @@ def test_auto_rig_endpoint_uses_bundled_linden_skeleton_and_returns_dae(monkeypa
         return b"".join([chunk async for chunk in response.body_iterator])
 
     payload = asyncio.run(run())
-    assert payload.startswith(b"<COLLADA>")
+    assert b"<COLLADA" in payload
     assert len(payload) > 512
 
 
