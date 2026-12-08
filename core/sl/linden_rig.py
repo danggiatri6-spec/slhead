@@ -7,6 +7,7 @@ influence indices are remapped without changing weights or vertex topology.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from numbers import Integral
 
 from core.asset.model import Joint, Skeleton, SkinWeights
 from .collada_bind_pose import build_collada_bind_pose
@@ -72,13 +73,14 @@ def build_linden_rig_asset(
         for record in bind_pose.joints
     ])
 
-    old_to_new = {old_index: ordered_names.index(name)
+    new_index_by_name = {name: index for index, name in enumerate(ordered_names)}
+    old_to_new = {old_index: new_index_by_name[name]
                   for old_index, name in enumerate(skin.joint_names)}
     remapped_rows = []
     for vertex_index, influences in enumerate(skin.vertex_influences):
         row = []
         for old_index, weight in influences:
-            if not isinstance(old_index, int) or old_index < 0 or old_index >= len(skin.joint_names):
+            if not isinstance(old_index, Integral) or old_index < 0 or old_index >= len(skin.joint_names):
                 raise ValueError(f"Vertex {vertex_index} has an out-of-range joint index")
             row.append((old_to_new[old_index], float(weight)))
         remapped_rows.append(row)
