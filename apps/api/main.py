@@ -28,6 +28,8 @@ from core.sl.morph_binding import (
     resolve_linden_morph_bindings,
 )
 from core.sl.skeleton_xml import parse_linden_skeleton
+from core.collada import ColladaImportError, export_dae, import_dae
+from core.sl.linden_rig import apply_linden_rig_to_mesh_asset
 
 
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
@@ -469,12 +471,29 @@ async def auto_rig_mesh(
         if completed.returncode != 0 or not output.is_file():
             detail = (completed.stderr or completed.stdout or "Unknown Blender error")[-5000:]
             raise HTTPException(422, "Automatic Linden rigging failed: " + detail)
-        payload = output.read_bytes()
         try:
+            provisional_asset = import_dae(output)
+            geometry_count = int(provisional_asset.metadata.get("geometry_count", 0))
+            if geometry_count != 1:
+                raise ValueError(
+                    f"Auto-rig MVP currently exports one mesh geometry; Blender produced {geometry_count}. "
+                    "Import a single combined head mesh for this workflow."
+                )
+            linden_definition = parse_linden_skeleton(skeleton)
+            native_asset = apply_linden_rig_to_mesh_asset(
+                provisional_asset, linden_definition, max_joints=110,
+            )
+            native_output = Path(temp) / "slhead_linden_rigged.dae"
+            export_dae(native_asset, native_output)
+            payload = native_output.read_bytes()
             dae_root = ET.fromstring(payload)
-        except ET.ParseError as exc:
-            raise HTTPException(422, f"Blender produced malformed COLLADA: {exc}") from exc
-        _validate_collada_skin(dae_root)
+            _validate_collada_skin(dae_root)
+        except HTTPException:
+            raise
+        except (ColladaImportError, ET.ParseError, OSError, TypeError, ValueError) as exc:
+            raise HTTPException(
+                422, "Could not rebuild a native Linden COLLADA rig from Blender weights: " + str(exc),
+            ) from exc
     return StreamingResponse(
         io.BytesIO(payload), media_type="model/vnd.collada+xml",
         headers={"Content-Disposition": 'attachment; filename="slhead_rigged.dae"'},
