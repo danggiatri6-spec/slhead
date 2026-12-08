@@ -121,6 +121,6 @@ def test_linden_child_offset_uses_parent_scale_but_child_matrix_does_not_inherit
     # The child's world matrix uses its own local scale, not parent*child scale.
     np.testing.assert_allclose(
         np.asarray(world["child"].world_matrix)[:3, :3],
-        np.diag((5, 6, 7)) @ np.asarray(((0, -1, 0), (1, 0, 0), (0, 0, 1))),
+        np.asarray(((0, -1, 0), (1, 0, 0), (0, 0, 1))) @ np.diag((5, 6, 7)),
         atol=1e-8,
     )
