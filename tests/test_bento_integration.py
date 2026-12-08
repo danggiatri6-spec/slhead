@@ -25,6 +25,9 @@ def test_bento_collada_import_and_viewer_palette():
     assert skeleton_source.is_file()
 
     asset = import_dae(source)
+    assert asset.metadata["source_up_axis"] == "Z_UP"
+    assert asset.metadata["canonical_up_axis"] == "Y_UP"
+    assert asset.metadata["canonical_unit"] == "meter"
     assert asset.positions.ndim == 2 and asset.positions.shape[1] == 3
     assert asset.faces.ndim == 2 and asset.faces.shape[1] == 3
     assert asset.skin is not None
