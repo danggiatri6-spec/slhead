@@ -28,3 +28,11 @@ def test_sl_uploader_limit_rejects_more_than_110_skin_joints():
 
 def test_sl_uploader_limit_accepts_four_influences_and_110_joints():
     assert validate_sl_upload_limits(_asset(joint_count=110, influence_count=4)) == []
+
+
+
+def test_sl_uploader_limit_rejects_unweighted_rigged_vertices():
+    asset = _asset()
+    asset.skin.vertex_influences[1] = []
+    errors = validate_sl_upload_limits(asset)
+    assert any("Vertex 1 has no skin influences" in error for error in errors)
