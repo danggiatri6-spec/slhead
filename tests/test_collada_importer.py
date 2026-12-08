@@ -88,3 +88,30 @@ def test_import_rejects_missing_vertex_weight_streams(tmp_path):
     from core.collada import ColladaImportError
     with pytest.raises(ColladaImportError, match="vcount"):
         import_dae(path)
+
+
+
+def test_import_converts_z_up_geometry_and_bind_pose_to_canonical_y_up_meters(tmp_path):
+    source = (FIXTURES / "minimal_rigged.dae").read_text()
+    source = source.replace(
+        'version="1.4.1">',
+        'version="1.4.1"><asset><unit meter="0.01" name="centimeter"/><up_axis>Z_UP</up_axis></asset>',
+        1,
+    )
+    path = tmp_path / "z-up-centimeter.dae"
+    path.write_text(source)
+
+    asset = import_dae(path)
+    assert asset.metadata["source_up_axis"] == "Z_UP"
+    assert asset.metadata["source_unit_meter"] == 0.01
+    assert asset.metadata["canonical_up_axis"] == "Y_UP"
+    assert asset.metadata["canonical_unit"] == "meter"
+    assert asset.positions.tolist() == [
+        [0.0, 0.0, 0.0],
+        [0.01, 0.0, 0.0],
+        [0.0, 0.0, -0.01],
+    ]
+    assert asset.skeleton.joints[1].bind_transform[12:15] == (
+        0.00125, 0.005, -0.0025,
+    )
+    assert asset.bind_shape_matrix == asset.skeleton.joints[0].inverse_bind_matrix
