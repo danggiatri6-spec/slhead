@@ -20,6 +20,9 @@ def test_ruth2_head_import_and_rigged_round_trip(tmp_path):
     source = Path(ASSET_PATH)
     assert source.is_file()
     asset = import_dae(source)
+    assert asset.metadata["source_up_axis"] == "Z_UP"
+    assert asset.metadata["canonical_up_axis"] == "Y_UP"
+    assert asset.metadata["canonical_unit"] == "meter"
 
     assert asset.positions.shape == (1529, 3)
     assert asset.faces.shape == (2968, 3)
@@ -36,6 +39,10 @@ def test_ruth2_head_import_and_rigged_round_trip(tmp_path):
 
     output = tmp_path / "ruth2-roundtrip.dae"
     export_dae(asset, output)
+    import xml.etree.ElementTree as ET
+    exported_root = ET.parse(output).getroot()
+    exported_asset = next(element for element in exported_root if element.tag.endswith("}asset"))
+    assert next(element for element in exported_asset if element.tag.endswith("}up_axis")).text == "Y_UP"
     restored = import_dae(output)
 
     assert np.array_equal(restored.positions, asset.positions)
