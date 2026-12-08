@@ -472,6 +472,9 @@ async def auto_rig_mesh(
             detail = (completed.stderr or completed.stdout or "Unknown Blender error")[-5000:]
             raise HTTPException(422, "Automatic Linden rigging failed: " + detail)
         try:
+            provisional_payload = output.read_bytes()
+            provisional_root = ET.fromstring(provisional_payload)
+            _validate_collada_skin(provisional_root)
             provisional_asset = import_dae(output)
             geometry_count = int(provisional_asset.metadata.get("geometry_count", 0))
             if geometry_count != 1:
