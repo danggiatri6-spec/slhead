@@ -41,11 +41,8 @@ def test_bind_pose_applies_base_pivots_and_ignores_extended_joint_pivot():
     assert _matrix(base.bind_transform)[:3, 3] == pytest.approx((9, 0, 0))
     # Extended pivot does not add its own offset; local translation remains 2.
     assert _matrix(extended.bind_transform)[:3, 3] == pytest.approx((2, 0, 0))
-    # Each IBM exactly inverts its adjusted world bind matrix.
-    for joint in pose.joints:
-        assert _matrix(joint.inverse_bind_matrix) @ _matrix(
-            joint.bind_transform if joint.parent is None else np.eye(4).reshape(-1)
-        ) is not None
+    assert _matrix(base.inverse_bind_matrix)[:3, 3] == pytest.approx((-9, 0, 0))
+    assert _matrix(extended.inverse_bind_matrix)[:3, 3] == pytest.approx((-11, 0, 0))
 
 
 def test_bind_pose_rejects_duplicate_or_unknown_palette_names():
